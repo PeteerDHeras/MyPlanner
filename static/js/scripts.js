@@ -309,6 +309,8 @@ document.addEventListener('DOMContentLoaded', function () {
     slotDuration: '00:30:00',     // intervalos de media hora (puedes cambiar a '01:00:00')
     slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
   events: '/api/eventos',  // ahora devuelve eventos + tareas (ver backend)
+    // También los eventos con hora en Mes usan toda la tarjeta de su categoría.
+    eventDisplay: 'block',
     eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
 
     // Crear nuevo evento al hacer click en un día vacío -> modal rápido
