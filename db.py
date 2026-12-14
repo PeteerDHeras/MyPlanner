@@ -93,11 +93,17 @@ def get_connection():
             'connection_timeout': 10
         }
         
-        # Si es Aiven (contiene aivencloud.com), habilitar SSL sin verificación
-        if 'aivencloud.com' in db_host:
-            connection_config['ssl_disabled'] = False
-            connection_config['ssl_verify_cert'] = False
-            connection_config['ssl_verify_identity'] = False
+        # Configuración SSL para TiDB Cloud
+        if db_host.endswith('tidbcloud.com'):
+            connection_config.update({
+                'ssl_disabled': False,
+                'ssl_ca': os.getenv(
+                    'DB_SSL_CA',
+                    '/etc/ssl/certs/ca-certificates.crt'
+                ),
+                'ssl_verify_cert': True,
+                'ssl_verify_identity': True
+            })
         
         _connection_pool = pooling.MySQLConnectionPool(**connection_config)
     
