@@ -128,3 +128,7 @@ Gracias al profesorado del ciclo de DAW por el apoyo y orientación durante todo
 ## Acceso por email y Google
 
 Configuración, migración de TiDB y pruebas: [guía de autenticación](docs/autenticacion.md). Los scripts SQL están en `sql/`; deben ejecutarse manualmente antes de desplegar esta versión.
+
+## Desarrollo local
+
+Trabajar en la rama `dev` y arrancar con `venv\Scripts\python.exe -B dev.py`. La web local está en `http://127.0.0.1:5100`, con SQLite independiente de TiDB. Ver [entorno de desarrollo y migración de mejoras](docs/desarrollo.md).

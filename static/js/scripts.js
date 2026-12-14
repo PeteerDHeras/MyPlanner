@@ -280,7 +280,13 @@ document.addEventListener('DOMContentLoaded', function () {
   // entre días y abre el modal de detalle al hacer click.
   const calendar = new FullCalendar.Calendar(calendarEl, {
     locale: 'es',
-    initialView: 'timeGridWeek',
+    initialView: ['dayGridMonth','timeGridWeek','timeGridDay'].includes(window.plannerCalendarState().view) ? window.plannerCalendarState().view : 'timeGridWeek',
+    initialDate: /^\d{4}-\d{2}-\d{2}$/.test(window.plannerCalendarState().date || '') ? window.plannerCalendarState().date : undefined,
+    datesSet: function(info) {
+      const d = info.view.calendar.getDate();
+      const localDate = [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+      window.plannerSaveCalendar(info.view.type, localDate);
+    },
     firstDay: 1,
     headerToolbar: {
       left: 'prev,next today',
@@ -442,6 +448,32 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Submit
     const form = modal.querySelector('#quick-event-form');
+    const allDayLabel = document.createElement('label');
+    allDayLabel.className = 'all-day-toggle';
+    const allDayInput = document.createElement('input');
+    allDayInput.type = 'checkbox';
+    allDayInput.name = 'todo_el_dia';
+    allDayInput.value = '1';
+    allDayInput.checked = isAllDay;
+    allDayLabel.append(allDayInput, document.createTextNode('Todo el día'));
+    form.prepend(allDayLabel);
+    window.plannerSetupAllDay(form);
+    const categoryLabel = document.createElement('label');
+    categoryLabel.textContent = 'Categoría';
+    categoryLabel.className = 'block text-sm font-medium text-gray-700';
+    const categorySelect = document.createElement('select');
+    categorySelect.name = 'categoria_id';
+    categorySelect.className = 'w-full px-3 py-2 border rounded-lg text-gray-900';
+    categorySelect.add(new Option('Sin especificar', ''));
+    categoryLabel.appendChild(categorySelect);
+    const manageCategories = document.createElement('button');
+    manageCategories.type = 'button';
+    manageCategories.dataset.manageCategories = '';
+    manageCategories.className = 'text-link category-manage-link';
+    manageCategories.textContent = 'Gestionar categorías';
+    categoryLabel.appendChild(manageCategories);
+    form.prepend(categoryLabel);
+    window.plannerLoadCategories();
     form.addEventListener('submit', function(e){
       e.preventDefault();
       const fd = new FormData(form);
@@ -459,12 +491,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
       // Validación simple hora fin > inicio si ambas
       if (hora_evento && hora_fin) {
-        if (hora_fin <= hora_evento) { mostrarError('Hora fin debe ser posterior'); return; }
+        if (!window.plannerRangeValid(fecha_evento, hora_evento, fecha_fin, hora_fin)) { mostrarError('El final debe ser posterior al inicio'); return; }
       }
       // Validación simple fecha fin >= inicio
       if (fecha_fin && fecha_fin < fecha_evento) { mostrarError('Fecha fin debe ser posterior'); return; }
 
-      const payload = { nombre, fecha_evento, hora_evento, fecha_fin: fecha_fin || null, hora_fin: hora_fin || null, descripcion };
+      const payload = { todo_el_dia: fd.has('todo_el_dia'), nombre, fecha_evento, hora_evento, fecha_fin: fecha_fin || null, hora_fin: hora_fin || null, descripcion, categoria_id: fd.get('categoria_id') || null };
       fetch('/api/eventos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -473,12 +505,7 @@ document.addEventListener('DOMContentLoaded', function () {
       .then(r => r.json().then(j => ({ ok: r.ok, body: j })))
       .then(res => {
         if (!res.ok) { mostrarError(res.body.error || 'Error creando evento'); return; }
-        // Recargar eventos desde servidor para asegurar coherencia
-        if (window.calendar) window.calendar.refetchEvents();
-        // Actualizar conteo de eventos de la semana
-        actualizarConteoEventosSemana();
-        showToast('Evento creado', 'success');
-        cerrar();
+        window.volverAlCalendario();
       })
       .catch(err => { console.error(err); mostrarError('Error de red creando evento'); });
     });
@@ -556,10 +583,10 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    // Validación: la fecha no puede ser en el pasado
+    // Las tareas mantienen su restricción; los eventos admiten fechas pasadas.
     const ahora = new Date();
     const fechaEvento = new Date(`${startParts.fecha}T${startParts.hora || '00:00'}`);
-    if (fechaEvento < ahora) {
+    if (isTarea && fechaEvento < ahora) {
       showToast('La fecha no puede ser en el pasado', 'error');
       info.revert();
       return;
@@ -586,7 +613,8 @@ document.addEventListener('DOMContentLoaded', function () {
           nombre: event.title,
           fecha_evento: startParts.fecha,
           hora_evento: startParts.hora,
-          fecha_fin: endParts ? endParts.fecha : null,
+          todo_el_dia: event.allDay,
+          fecha_fin: event.allDay && endParts ? (() => { const d = new Date(endParts.fecha + 'T12:00:00'); d.setDate(d.getDate()-1); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); })() : (endParts ? endParts.fecha : null),
           hora_fin: endParts ? endParts.hora : null,
           descripcion: event.extendedProps?.descripcion || null
         };
@@ -606,7 +634,7 @@ document.addEventListener('DOMContentLoaded', function () {
     })
     .then(data => {
         // Actualizado correctamente
-        showToast(isTarea ? 'Tarea actualizada' : 'Evento actualizado', 'success');
+        window.volverAlCalendario();
     })
     .catch(err => {
       console.error(err);
@@ -740,21 +768,7 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(response => response.json())
       .then(data => {
         if (!data.success) throw new Error(data.error || 'Error desconocido');
-
-        // Actualizar contador de tareas completadas (si existe)
-        const contador = document.getElementById('contador-tareas');
-        if (contador) {
-          let [actualCompletadas, total] = contador.textContent.split('/').map(Number);
-          if (completada) {
-            actualCompletadas += 1;
-          } else {
-            actualCompletadas -= 1;
-          }
-          contador.textContent = `${actualCompletadas}/${total}`;
-        }
-        
-        // Mostrar confirmación breve
-        showToast(completada ? 'Tarea completada' : 'Tarea reactivada', 'success');
+        window.volverAlCalendario();
       })
       .catch(err => {
         console.error(err);
@@ -852,6 +866,8 @@ document.addEventListener('click', function (e) {
       const cancelBtn = overlay.querySelector('#modal-cancel');
       const deleteBtn = overlay.querySelector('#modal-delete');
       const form = overlay.querySelector('#modal-form');
+      window.plannerSetupAllDay(form);
+      window.plannerSetupCategoryPickers(form);
 
       // Guardar valores originales del formulario para restaurar en caso de cancelar
       const originalValues = {};
@@ -909,11 +925,13 @@ document.addEventListener('click', function (e) {
         
         const formData = new FormData(form);
         const payload = {
+          todo_el_dia: formData.has('todo_el_dia'),
           nombre: formData.get('nombre') || '',
           descripcion: formData.get('descripcion') || '',
           fecha_evento: formData.get('fecha_evento') || '',
           hora_evento: formData.get('hora_evento') || '',
           fecha_fin: formData.get('fecha_fin') || null,
+          categoria_id: formData.get('categoria_id') || null,
           hora_fin: formData.get('hora_fin') || null
         };
 
@@ -934,47 +952,7 @@ document.addEventListener('click', function (e) {
           if (!r.ok) return r.json().then(j => Promise.reject(j));
           return r.json();
         })
-        .then((data) => {
-          // Usar el objeto devuelto por el servidor para actualizar el DOM (server-authoritative)
-          try {
-            let normalized = {};
-            if (type === 'evento') {
-              // Normalizar datos de evento desde la respuesta del servidor
-              normalized.nombre = data.Nombre || data.nombre || payload.nombre;
-              normalized.descripcion = data.Descripcion || data.descripcion || payload.descripcion || '';
-              normalized.fecha_evento = data.Fecha_evento || data.fecha_evento || payload.fecha_evento || '';
-              normalized.hora_evento = (data.Hora_evento || data.hora_evento || payload.hora_evento || '').toString().slice(0,5);
-              normalized.fecha_fin = data.Fecha_fin || data.fecha_fin || payload.fecha_fin || null;
-              normalized.hora_fin = (data.Hora_fin || data.hora_fin || payload.hora_fin || '').toString().slice(0,5);
-            } else {
-              // Normalizar datos de tarea desde la respuesta del servidor
-              normalized.nombre = data.Nombre || data.nombre || payload.nombre;
-              normalized.descripcion = data.Descripcion || data.descripcion || payload.descripcion || '';
-              normalized.fecha_evento = data.Fecha_limite || data.Fecha_evento || data.fecha_evento || payload.fecha_evento || '';
-              normalized.hora_evento = '';
-              normalized.prioridad = (data.Prioridad || data.prioridad || payload.prioridad || '1').toString();
-              normalized.estado = (data.Estado || data.estado || payload.estado || '0').toString();
-            }
-            const updated = updateItemInDOM(type, id, normalized);
-            if (!updated) {
-              // Fallback: si no se pudo actualizar el DOM, recargar página para reflejar cambios
-              showToast('Guardado. Recargando para actualizar la vista...', 'info');
-              closeModal();
-              location.reload();
-              return;
-            }
-            showToast('Guardado correctamente', 'success');
-            // Recargar página para reflejar cambios (tanto para eventos como para tareas)
-            closeModal();
-            setTimeout(() => { location.reload(); }, 200);
-            return; // terminar flujo tras programar recarga
-          } catch (e) {
-            console.warn('No se pudo actualizar el DOM localmente', e);
-            // Si hay error, también recargar para asegurar consistencia
-            closeModal();
-            setTimeout(() => { location.reload(); }, 200);
-          }
-        })
+        .then(() => { window.volverAlCalendario(); })
         .catch(err => {
           console.error('Error guardando', err);
           // Mostrar error en el modal en lugar de usar alert()
@@ -1115,27 +1093,7 @@ document.addEventListener('click', function (e) {
               if (!r.ok) throw new Error('No se pudo eliminar');
               return r.text();
             })
-            .then(() => { 
-              try {
-                removeItemFromDOM(type, id);
-                showToast('Elemento eliminado', 'success');
-              } catch (e) {
-                console.warn('No se pudo eliminar elemento del DOM', e);
-              }
-              closeModal();
-              // Refrescar eventos del calendario si se editó un evento
-              if (type === 'evento' && window.calendar) {
-                try { window.calendar.refetchEvents(); } catch(e) { console.warn('Refetch falló', e); }
-              }
-              // También refrescar por si se eliminó tarea que se muestra en calendario (futuro)
-              if (type === 'tarea' && window.calendar) {
-                try { window.calendar.refetchEvents(); } catch(e) { console.warn('Refetch falló', e); }
-              }
-              // Si estamos en dashboard, recargar para actualizar contadores y listas
-              if (window.location.pathname === '/dashboard') {
-                setTimeout(() => { location.reload(); }, 300);
-              }
-            })
+            .then(() => { window.volverAlCalendario(); })
             .catch(err => { console.error(err); alert('Error al eliminar el elemento'); });
         });
       }

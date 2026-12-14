@@ -31,7 +31,7 @@
 
 </head>
 
-<body class="bg-light text-light">
+<body class="bg-light text-light" data-user-id="{{ session.get('user_id', 'guest') }}">
 
 
     <!-- Responsive Sidebar & Hamburger -->
@@ -52,7 +52,7 @@
                 
                 {% if session.get('usuario') %}
                 <div class="sidebar-user">
-                    <div class="sidebar-avatar" aria-hidden="true">{{ session.get('nombre', session['usuario'])[:1]|upper }}</div>
+                    {% include '_avatar.html' %}
                     <div class="min-w-0">
                         <span class="sidebar-caption">Tu espacio personal</span>
                         <p class="sidebar-username">{{ session.get('nombre', session['usuario']) }}</p>
@@ -64,20 +64,14 @@
                 <nav aria-label="Main navigation">
                     <ul class="nav nav-pills flex-column">
                         <li class="nav-item mb-1">
-                            <a href="{{ url_for('dashboard') }}" class="nav-link text-light sidebar-link" {% if request.endpoint == 'dashboard' %}aria-current="page"{% endif %}>
-                                <span class="material-symbols-outlined me-2" style="font-size: 18px; vertical-align: middle;">dashboard</span>
+                            <a href="{{ url_for('dashboard') }}" class="nav-link text-light sidebar-link sidebar-link-main" {% if request.endpoint == 'dashboard' %}aria-current="page"{% endif %}>
+                                <span class="material-symbols-outlined me-2" style="font-size: 18px; vertical-align: middle;">space_dashboard</span>
                                 <span>Panel Principal</span>
                             </a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{{ url_for('ver_eventos') }}" class="nav-link text-light sidebar-link" {% if request.path.startswith('/eventos') %}aria-current="page"{% endif %}>
-                                <span class="material-symbols-outlined me-2" style="font-size: 18px; vertical-align: middle;">event</span>
-                                <span>Eventos</span>
-                            </a>
-                        </li>
-                        <li class="nav-item mb-1">
                             <a href="{{ url_for('ver_tareas') }}" class="nav-link text-light sidebar-link" {% if request.path.startswith('/tareas') %}aria-current="page"{% endif %}>
-                                <span class="material-symbols-outlined me-2" style="font-size: 18px; vertical-align: middle;">task</span>
+                                <span class="material-symbols-outlined me-2" style="font-size: 18px; vertical-align: middle;">checklist</span>
                                 <span>Tareas</span>
                             </a>
                         </li>
@@ -129,6 +123,7 @@
              más aire en pantallas grandes. -->
         <main class="app-main">
             <div class="app-content">
+                {% if dev_mode %}<div class="dev-banner">Desarrollo local · datos independientes de Render</div>{% endif %}
                 {% block content %}{% endblock %}
             </div>
         </main>
@@ -196,7 +191,6 @@
         
         // Cerrar sidebar al hacer click en un enlace en móvil
         document.querySelectorAll('.sidebar-link, .sidebar-account-link').forEach(function(link){
-            link.style.fontWeight = '500';
             link.addEventListener('click', function() {
                 if (window.innerWidth < 768) {
                     closeSidebar();
@@ -208,6 +202,8 @@
 
 
     <!-- FullCalendar JS -->
+    <script src="{{ url_for('static', filename='js/planner-ui.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/categories.js') }}"></script>
     <script src="{{ url_for('static', filename='js/scripts.js') }}"></script>
         {# Mensajes flash -> se muestran como toast y fallback alert oculto #}
         {% with messages = get_flashed_messages(with_categories=true) %}

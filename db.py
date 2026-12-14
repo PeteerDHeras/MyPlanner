@@ -51,6 +51,10 @@ def get_connection():
     Usa variables de entorno para las credenciales.
     Compatible con Aiven MySQL con SSL/TLS.
     """
+    if os.getenv('MYPLANNER_DEV') == '1':
+        from dev_database import get_connection as local_connection
+        return local_connection()
+
     global _connection_pool
     
     # Crear pool si no existe
@@ -152,7 +156,7 @@ def obtener_usuario_por_nombre(nombre):
     conn = get_connection()
     try:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password FROM usuario WHERE usuario = %s", (nombre,))
+        cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password, avatar_google_url, avatar_version FROM usuario WHERE usuario = %s", (nombre,))
         return cursor.fetchone()
     finally:
         conn.close()
@@ -164,7 +168,7 @@ def obtener_usuario_por_email(email):
     conn = get_connection()
     try:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password FROM usuario WHERE email = %s", (email,))
+        cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password, avatar_google_url, avatar_version FROM usuario WHERE email = %s", (email,))
         return cursor.fetchone()
     finally:
         conn.close()
@@ -204,7 +208,7 @@ def obtener_o_crear_usuario_google(sub, email, nombre, vincular_usuario_id=None)
     conn = get_connection()
     try:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password FROM usuario WHERE google_sub = %s FOR UPDATE", (sub,))
+        cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password, avatar_google_url, avatar_version FROM usuario WHERE google_sub = %s FOR UPDATE", (sub,))
         user = cursor.fetchone()
         if user:
             if vincular_usuario_id is not None and user['id'] != vincular_usuario_id:
@@ -213,7 +217,7 @@ def obtener_o_crear_usuario_google(sub, email, nombre, vincular_usuario_id=None)
                 cursor.execute("UPDATE usuario SET email = %s WHERE id = %s", (email, user['id']))
                 user['email'] = email
         else:
-            cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password FROM usuario WHERE email = %s FOR UPDATE", (email,))
+            cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password, avatar_google_url, avatar_version FROM usuario WHERE email = %s FOR UPDATE", (email,))
             user = cursor.fetchone()
             if user:
                 if user['id'] != vincular_usuario_id or user.get('google_sub'):
@@ -270,7 +274,10 @@ def actualizar_password_usuario(usuario_id, password):
 #--------------------- FUNCIONES PARA GESTIONAR EVENTOS ------------------------------
 
 # CREAR EVENTO
-def crear_evento(nombre, fecha_evento, hora_evento, creador_id, fecha_fin=None, hora_fin=None, descripcion=None):
+def crear_evento(nombre, fecha_evento, hora_evento, creador_id, fecha_fin=None, hora_fin=None, descripcion=None, categoria_id=None, todo_el_dia=False):
+    if todo_el_dia:
+        hora_evento, hora_fin = '00:00', '23:59'
+        fecha_fin = fecha_fin or fecha_evento
     # VALIDAR DATOS ANTES DE CONECTAR
     from utils import validar_texto_seguro, validar_fecha_formato, validar_hora_formato, validar_id
     
@@ -295,18 +302,23 @@ def crear_evento(nombre, fecha_evento, hora_evento, creador_id, fecha_fin=None, 
     if hora_fin and not validar_hora_formato(hora_fin):
         raise ValueError("Hora fin inválida")
     
+    from utils import validar_rango_evento
+    if not validar_rango_evento(fecha_evento, hora_evento, fecha_fin, hora_fin):
+        raise ValueError('El final debe ser posterior al inicio del evento.')
+
     conn = get_connection()
     try:
         cursor = conn.cursor()
         # fecha_creacion ahora es TIMESTAMP con DEFAULT CURRENT_TIMESTAMP
         query = """
-            INSERT INTO eventos (nombre, descripcion, fecha_evento, hora_evento, creador_evento, fecha_fin, hora_fin)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO eventos (nombre, descripcion, fecha_evento, hora_evento, creador_evento, fecha_fin, hora_fin, categoria_id, todo_el_dia)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
-        cursor.execute(query, (nombre, descripcion, fecha_evento, hora_evento, creador_id, fecha_fin, hora_fin))
+        cursor.execute(query, (nombre, descripcion, fecha_evento, hora_evento, creador_id, fecha_fin, hora_fin, categoria_id, int(todo_el_dia)))
         conn.commit()
         # Invalidar caché de eventos
         invalidate_cache('obtener_eventos')
+        return cursor.lastrowid
     except Exception as e:
         conn.rollback()
         raise e
@@ -314,7 +326,10 @@ def crear_evento(nombre, fecha_evento, hora_evento, creador_id, fecha_fin=None, 
         conn.close()
 
 # MODIFICAR EVENTO
-def modificar_evento(evento_id, nombre, fecha_evento, hora_evento, fecha_fin=None, hora_fin=None, descripcion=None):
+def modificar_evento(evento_id, nombre, fecha_evento, hora_evento, fecha_fin=None, hora_fin=None, descripcion=None, categoria_id=None, todo_el_dia=False):
+    if todo_el_dia:
+        hora_evento, hora_fin = '00:00', '23:59'
+        fecha_fin = fecha_fin or fecha_evento
     # VALIDAR DATOS ANTES DE CONECTAR
     from utils import validar_texto_seguro, validar_fecha_formato, validar_hora_formato, validar_id
     
@@ -339,15 +354,19 @@ def modificar_evento(evento_id, nombre, fecha_evento, hora_evento, fecha_fin=Non
     if hora_fin and not validar_hora_formato(hora_fin):
         raise ValueError("Hora fin inválida")
     
+    from utils import validar_rango_evento
+    if not validar_rango_evento(fecha_evento, hora_evento, fecha_fin, hora_fin):
+        raise ValueError('El final debe ser posterior al inicio del evento.')
+
     conn = get_connection()
     try:
         cursor = conn.cursor()
         query = """
             UPDATE eventos
-            SET nombre=%s, fecha_evento=%s, hora_evento=%s, fecha_fin=%s, hora_fin=%s, descripcion=%s
+            SET nombre=%s, fecha_evento=%s, hora_evento=%s, fecha_fin=%s, hora_fin=%s, descripcion=%s, categoria_id=%s, todo_el_dia=%s
             WHERE id=%s
         """
-        cursor.execute(query, (nombre, fecha_evento, hora_evento, fecha_fin, hora_fin, descripcion, evento_id))
+        cursor.execute(query, (nombre, fecha_evento, hora_evento, fecha_fin, hora_fin, descripcion, categoria_id, int(todo_el_dia), evento_id))
         conn.commit()
         # Invalidar caché de eventos
         invalidate_cache('obtener_eventos')
@@ -384,10 +403,15 @@ def eliminar_evento(evento_id):
 def obtener_eventos(usuario_id=None):
     conn = get_connection()
     cursor = conn.cursor(dictionary=True)
+    sql = """SELECT e.*, COALESCE(c.nombre, 'Sin especificar') AS categoria_nombre,
+        COALESCE(c.color, d.color, '#5497f0') AS categoria_color
+        FROM eventos e
+        LEFT JOIN categorias_evento c ON c.id = e.categoria_id AND c.usuario_id = e.creador_evento
+        LEFT JOIN categorias_evento d ON d.usuario_id = e.creador_evento AND d.es_default = 1"""
     if usuario_id:
-        cursor.execute("SELECT * FROM eventos WHERE creador_evento = %s ORDER BY fecha_evento ASC, hora_evento ASC", (usuario_id,))
+        cursor.execute(sql + " WHERE e.creador_evento = %s ORDER BY e.fecha_evento, e.hora_evento", (usuario_id,))
     else:
-        cursor.execute("SELECT * FROM eventos ORDER BY fecha_evento ASC, hora_evento ASC")
+        cursor.execute(sql + " ORDER BY e.fecha_evento, e.hora_evento")
     eventos = cursor.fetchall()
     conn.close()
     return eventos

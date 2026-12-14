@@ -1,0 +1,10 @@
+<div class="sidebar-avatar profile-avatar">
+  <span aria-hidden="true">{{ session.get('nombre', session.get('usuario','?'))[:1]|upper }}</span>
+  {% if g.current_user is defined and g.current_user %}
+    {% if g.current_user.avatar_version %}
+      <img src="{{ url_for('features.avatar_image', v=g.current_user.avatar_version) }}" alt="Tu avatar" onerror="this.hidden=true" width="64" height="64">
+    {% elif g.current_user.avatar_google_url %}
+      <img src="{{ g.current_user.avatar_google_url }}" alt="Tu avatar de Google" referrerpolicy="no-referrer" onerror="this.hidden=true" width="64" height="64">
+    {% endif %}
+  {% endif %}
+</div>

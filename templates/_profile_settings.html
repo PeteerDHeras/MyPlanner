@@ -1,0 +1,13 @@
+<section class="surface-card account-section" id="avatar-settings">
+  <h3 class="account-section-title"><span class="material-symbols-outlined" aria-hidden="true">face</span>Tu avatar</h3>
+  <div class="avatar-settings-preview">{% include '_avatar.html' %}<p class="auth-hint">Tu foto personalizada solo cambia en MyPlanner.</p></div>
+  <form method="POST" enctype="multipart/form-data" action="{{ url_for('features.avatar_update') }}" class="account-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div><label for="avatar">Elegir imagen (JPG, PNG o WebP, hasta 3 MB)</label><input id="avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" required></div>
+    <button class="account-primary" type="submit">Guardar avatar</button>
+  </form>
+  {% if cuenta.avatar_version %}<form method="POST" action="{{ url_for('features.avatar_update') }}" class="mt-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="restore">
+    <button type="submit" class="text-link">{{ 'Volver al avatar de Google' if cuenta.avatar_google_url else 'Usar mis iniciales' }}</button>
+  </form>{% endif %}
+</section>

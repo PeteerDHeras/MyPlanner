@@ -2,6 +2,7 @@
 
 from datetime import datetime, time, timedelta
 import secrets
+import feature_store
 import time as system_time
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, flash, get_flashed_messages, g
 from functools import wraps
@@ -11,8 +12,8 @@ from utils import (normalizar_hora, normalizar_fecha, validar_fechas,
                    limpiar_valor_opcional, filtrar_eventos_por_fecha, 
                    filtrar_tareas_por_fecha, validar_texto_seguro, 
                    validar_fecha_formato, validar_hora_formato, validar_prioridad, validar_estado,
-                   validar_fecha_no_pasada, validar_fecha_hora_no_pasada, validar_no_vacio, sanitizar_texto,
-                   validar_longitud, validar_rango_horas)
+                   validar_fecha_no_pasada, validar_no_vacio, sanitizar_texto,
+                   validar_longitud, validar_rango_horas, validar_rango_evento, es_todo_el_dia)
 import os
 from dotenv import load_dotenv
 from authlib.integrations.flask_client import OAuth
@@ -291,6 +292,8 @@ def google_callback():
         if len(nombre.strip()) < 2:
             nombre = email
         user = obtener_o_crear_usuario_google(identity.get('sub'), email, nombre[:80], link_id)
+        from feature_store import google_picture
+        google_picture(user['id'], identity.get('picture'))
         cleanup_expired_sessions()
         iniciar_sesion_usuario(user)
         if link_id is not None:
@@ -425,29 +428,8 @@ def dashboard():
 @app.route('/eventos')
 @login_required
 def ver_eventos():
-    """Lista todos los eventos.
-
-    Plantilla: `eventos.html` espera una lista de eventos.
-    """
-    usuario_actual = session.get('usuario')
-    user = obtener_usuario_por_nombre(usuario_actual)
-    usuario_id = user['id'] if user else None
-    eventos = obtener_eventos(usuario_id)
-    
-    # Ordenar eventos por fecha y hora
-    def _clave_orden(ev):
-        f = ev.get('fecha_evento', '2099-12-31')
-        h = ev.get('hora_evento')
-        # Convertir hora a string si es necesario
-        if h:
-            h_str = str(h) if not isinstance(h, str) else h
-        else:
-            h_str = '23:59'
-        return (f, h_str)
-    
-    eventos = sorted(eventos, key=_clave_orden)
-    
-    return render_template('eventos.html', eventos=eventos)
+    """Compatibilidad con enlaces antiguos: el calendario es la vista de eventos."""
+    return redirect(url_for('dashboard', _anchor='calendar'))
 
 
 # Crear nuevo evento
@@ -471,6 +453,10 @@ def crear_evento_view():
         descripcion = sanitizar_texto(request.form.get('descripcion', ''))
         fecha_fin = request.form.get('fecha_fin', '').strip() or None
         hora_fin = request.form.get('hora_fin', '').strip() or None
+        todo_el_dia = es_todo_el_dia(request.form.get('todo_el_dia'))
+        if todo_el_dia:
+            hora_evento, hora_fin = '00:00', '23:59'
+            fecha_fin = fecha_fin or fecha_evento
         referer_form = request.form.get('referer', 'dashboard')
 
         # Validar no vacío y longitud
@@ -481,12 +467,8 @@ def crear_evento_view():
             errors.append('Longitud de nombre inválida (3-100)')
         if not validar_texto_seguro(nombre, 100, required=True):
             errors.append('Nombre inválido o demasiado largo')
-        if not validar_fecha_hora_no_pasada(fecha_evento, hora_evento):
-            errors.append('No se puede crear un evento con fecha y hora pasadas')
-        if hora_fin and not validar_rango_horas(hora_evento[:5], hora_fin[:5]):
-            errors.append('La hora fin debe ser posterior a la hora inicio')
-        if fecha_fin and not validar_fecha_no_pasada(fecha_fin):
-            errors.append('La fecha fin no puede ser en el pasado')
+        if not validar_rango_evento(fecha_evento, hora_evento, fecha_fin, hora_fin):
+            errors.append('El final debe ser posterior al inicio del evento')
         if errors:
             return render_template('nuevo_evento.html', errors=errors, fecha_preseleccionada=fecha_evento, referer=referer_form)
 
@@ -502,15 +484,11 @@ def crear_evento_view():
                 creador_id=creador_id,
                 fecha_fin=fecha_fin,
                 hora_fin=hora_fin,
-                descripcion=descripcion or None
+                descripcion=descripcion or None,
+                categoria_id=feature_store.category_id(request.form.get("categoria_id"), creador_id),
+                todo_el_dia=todo_el_dia
             )
-            # Redirigir según el origen
-            if referer_form == 'eventos':
-                return redirect(url_for('ver_eventos'))
-            elif referer_form == 'calendar':
-                return redirect(url_for('calendar'))
-            else:
-                return redirect(url_for('dashboard'))
+            return redirect(url_for('dashboard', _anchor='calendar'))
         except ValueError as e:
             return render_template('nuevo_evento.html', errors=[str(e)], fecha_preseleccionada=fecha_evento, referer=referer_form)
 
@@ -523,7 +501,7 @@ def crear_evento_view():
 @app.route('/eventos/<int:id>/editar', methods=['GET', 'POST'])
 @login_required
 def editar_evento_view(id):
-    return redirect(url_for('ver_eventos'))
+    return redirect(url_for('dashboard', _anchor='calendar'))
 
 
 # Ver evento (modal fragment)
@@ -531,7 +509,7 @@ def editar_evento_view(id):
 @login_required
 def ver_evento_view(id):
     """Devuelve un fragmento modal con los datos normalizados del evento."""
-    evento_data = next((e for e in obtener_eventos() if e.get('id') == id), None)
+    evento_data = next((e for e in obtener_eventos(g.current_user['id']) if e.get('id') == id), None)
     if not evento_data:
         return ("Evento no encontrado", 404)
 
@@ -558,7 +536,7 @@ def eliminar_evento_view(id):
     # from db import registrar_auditoria  # DESHABILITADO - tabla no existe
     eliminar_evento(id)
     # registrar_auditoria(usuario_actual, 'eliminar', 'evento', id)  # DESHABILITADO
-    return redirect(url_for('ver_eventos'))
+    return redirect(url_for('dashboard', _anchor='calendar'))
 
 
 # ------------------ TAREAS (Vistas y API) ------------------
@@ -622,13 +600,7 @@ def crear_tarea_view():
                 estado=0,  # Por defecto
                 hora_evento=hora_evento
             )
-            # Redirigir según el origen
-            if referer_form == 'tareas':
-                return redirect(url_for('ver_tareas'))
-            elif referer_form == 'calendar':
-                return redirect(url_for('calendar'))
-            else:
-                return redirect(url_for('dashboard'))
+            return redirect(url_for('dashboard', _anchor='calendar'))
         except ValueError as e:
             return render_template('nueva_tarea.html', errors=[str(e)], referer=referer_form)
 
@@ -638,7 +610,7 @@ def crear_tarea_view():
 @app.route('/tareas/<int:id>/editar', methods=['GET', 'POST'])
 @login_required
 def editar_tarea_view(id):
-    return redirect(url_for('ver_tareas'))
+    return redirect(url_for('dashboard', _anchor='calendar'))
 
 
 @app.route('/tareas/<int:id>/eliminar', methods=['POST'])
@@ -656,14 +628,14 @@ def eliminar_tarea_view(id):
     # from db import registrar_auditoria  # DESHABILITADO - tabla no existe
     eliminar_tarea(id)
     # registrar_auditoria(usuario_actual, 'eliminar', 'tarea', id)  # DESHABILITADO
-    return redirect(url_for('ver_tareas'))
+    return redirect(url_for('dashboard', _anchor='calendar'))
 
 
 @app.route('/tareas/<int:id>/ver')
 @login_required
 def ver_tarea_view(id):
     """Fragmento/modal para ver detalles de una tarea (normaliza campos)."""
-    tarea_data = next((t for t in obtener_tareas() if t.get('id') == id), None)
+    tarea_data = next((t for t in obtener_tareas(g.current_user['id']) if t.get('id') == id), None)
     if not tarea_data:
         return ("Tarea no encontrada", 404)
     
@@ -677,6 +649,8 @@ def ver_tarea_view(id):
 @app.route('/tareas/<int:id>/estado', methods=['POST'])
 @login_required
 def actualizar_estado_tarea_view(id):
+    if not any(t['id'] == id for t in obtener_tareas(g.current_user['id'])):
+        return jsonify({'error': 'Tarea no encontrada'}), 404
     data = request.get_json()
     estado = int(data.get('estado', 0))  # Espera 0 o 1
 
@@ -722,7 +696,7 @@ def api_eventos():
             from datetime import datetime
             sd = datetime.strptime(start_date, '%Y-%m-%d').date()
             ed = datetime.strptime(end_date, '%Y-%m-%d').date()
-            eventos_data = [e for e in eventos_data if e.get('fecha_evento') and sd <= (e.get('fecha_evento') if not isinstance(e.get('fecha_evento'), str) else datetime.strptime(e.get('fecha_evento'), '%Y-%m-%d').date()) <= ed]
+            eventos_data = [e for e in eventos_data if e.get('fecha_evento') and str(e.get('fecha_evento')) < str(ed) and str(e.get('fecha_fin') or e.get('fecha_evento')) >= str(sd)]
             tareas_data = [t for t in tareas_data if t.get('fecha_limite') and sd <= (t.get('fecha_limite') if not isinstance(t.get('fecha_limite'), str) else datetime.strptime(t.get('fecha_limite'), '%Y-%m-%d').date()) <= ed]
         except Exception:
             pass
@@ -838,15 +812,12 @@ def actualizar_evento_api(evento_id):
     hora_inicio_raw = data.get("hora_evento")
     hora_inicio = (hora_inicio_raw or "00:00").strip()[:5]
     
+    todo_el_dia = es_todo_el_dia(data.get('todo_el_dia', evento.get('todo_el_dia', False)))
+    if todo_el_dia:
+        hora_inicio = '00:00'
     # Validar formatos
     if not validar_fecha_formato(fecha_inicio):
         return jsonify({"error": "Formato de fecha inválido"}), 400
-    if not validar_fecha_no_pasada(fecha_inicio):
-        return jsonify({"error": "Fecha de evento debe ser posterior a hoy"}), 400
-    
-    # Validar que la fecha y hora no sean del pasado
-    if hora_inicio_raw and not validar_fecha_hora_no_pasada(fecha_inicio, hora_inicio):
-        return jsonify({"error": "No se puede crear un evento con fecha y hora pasadas"}), 400
     
     # Validar formato sólo si la hora existe (siempre existirá tras normalización). Si se quiere permitir all-day sin hora,
     # se podría omitir esta validación cuando hora_inicio == '00:00' y fecha_fin/hora_fin son None.
@@ -861,15 +832,15 @@ def actualizar_evento_api(evento_id):
     hora_fin_raw = limpiar_valor_opcional(data.get("hora_fin"))
     # Tratar hora fin vacía como None
     hora_fin = hora_fin_raw[:5] if hora_fin_raw else None
+    if todo_el_dia:
+        fecha_fin, hora_fin = fecha_fin or fecha_inicio, '23:59'
     # Validar rango de horas si ambas existen
-    if hora_fin and not validar_rango_horas(hora_inicio, hora_fin):
-        return jsonify({"error": "La hora fin debe ser posterior a la hora inicio"}), 400
+    if not validar_rango_evento(fecha_inicio, hora_inicio, fecha_fin, hora_fin):
+        return jsonify({"error": "El final debe ser posterior al inicio del evento"}), 400
     
     # Validar opcionales si existen
     if fecha_fin and not validar_fecha_formato(fecha_fin):
         return jsonify({"error": "Formato de fecha fin inválido"}), 400
-    if fecha_fin and not validar_fecha_no_pasada(fecha_fin):
-        return jsonify({"error": "Fecha de fin debe ser posterior a hoy"}), 400
     
     if hora_fin and not validar_hora_formato(hora_fin):
         return jsonify({"error": "Formato de hora fin inválido"}), 400
@@ -890,7 +861,9 @@ def actualizar_evento_api(evento_id):
             hora_inicio,
             fecha_fin,
             hora_fin,
-            descripcion or None
+            descripcion or None,
+            feature_store.category_id(data.get("categoria_id", evento.get("categoria_id")), evento["creador_evento"]),
+            todo_el_dia
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -930,6 +903,10 @@ def crear_evento_api():
     if hora_fin:
         hora_fin = hora_fin[:5]
 
+    todo_el_dia = es_todo_el_dia(data.get('todo_el_dia'))
+    if todo_el_dia:
+        hora_evento, hora_fin = '00:00', '23:59'
+        fecha_fin = fecha_fin or fecha_evento
     # Validaciones básicas
     if not validar_texto_seguro(nombre, 100, required=True):
         print("[DEBUG] Nombre inválido", nombre)
@@ -937,10 +914,6 @@ def crear_evento_api():
     if not validar_fecha_formato(fecha_evento):
         print("[DEBUG] Fecha inválida", fecha_evento)
         return jsonify({'error': 'Fecha inválida'}), 400
-    # Validar que la fecha y hora no sean del pasado
-    if not validar_fecha_hora_no_pasada(fecha_evento, hora_evento):
-        print("[DEBUG] Fecha y hora pasadas", fecha_evento, hora_evento)
-        return jsonify({'error': 'El evento debe tener fecha y hora posteriores a ahora'}), 400
     if hora_evento and not validar_hora_formato(hora_evento):
         print("[DEBUG] Hora inválida", hora_evento)
         return jsonify({'error': 'Hora inválida'}), 400
@@ -953,9 +926,9 @@ def crear_evento_api():
     if hora_fin and not validar_hora_formato(hora_fin):
         print("[DEBUG] Hora fin inválida", hora_fin)
         return jsonify({'error': 'Hora fin inválida'}), 400
-    if hora_fin and not validar_rango_horas(hora_evento, hora_fin):
+    if not validar_rango_evento(fecha_evento, hora_evento, fecha_fin, hora_fin):
         print("[DEBUG] Rango hora inválido", hora_evento, hora_fin)
-        return jsonify({'error': 'Hora final de evento debe ser posterior a hora inicio'}), 400
+        return jsonify({'error': 'El final debe ser posterior al inicio del evento'}), 400
     if descripcion and not validar_texto_seguro(descripcion, 500, required=False):
         print("[DEBUG] Descripción inválida", descripcion)
         return jsonify({'error': 'Descripción inválida'}), 400
@@ -966,14 +939,16 @@ def crear_evento_api():
     creador_id = user['id'] if user else 1
 
     try:
-        crear_evento(
+        creado_id = crear_evento(
             nombre=nombre,
             fecha_evento=fecha_evento,
             hora_evento=hora_evento,  # Ya está en formato HH:MM
             creador_id=creador_id,
             fecha_fin=fecha_fin,
             hora_fin=hora_fin,  # Ya está en formato HH:MM
-            descripcion=descripcion or None
+            descripcion=descripcion or None,
+            categoria_id=feature_store.category_id(data.get("categoria_id"), creador_id),
+            todo_el_dia=todo_el_dia
         )
     except ValueError as e:
         print(f"[DEBUG] ValueError creando evento: {e}")
@@ -985,7 +960,7 @@ def crear_evento_api():
     # Recuperar el evento recién creado (tomar el último por fecha/hora y nombre)
     eventos_data = obtener_eventos()
     # Recuperar evento recién creado usando SOLO claves minúsculas
-    creado = next((e for e in reversed(eventos_data) if e.get('nombre') == nombre and str(e.get('fecha_evento')) == fecha_evento), None)
+    creado = next((e for e in eventos_data if e.get('id') == creado_id), None)
     if not creado:
         return jsonify({'error': 'Evento creado pero no localizado'}), 500
 
@@ -1358,6 +1333,10 @@ def ayuda():
 def contacto():
     """Página de contacto simple."""
     return render_template('contacto.html')
+
+
+from planner_features import register_features
+register_features(app, login_required)
 
 
 if __name__ == '__main__':

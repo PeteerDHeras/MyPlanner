@@ -13,3 +13,4 @@ protobuf==4.21.12
 Authlib==1.9.11
 requests==2.34.2
 email-validator==2.4.0
+Pillow==12.3.0

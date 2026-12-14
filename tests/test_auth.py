@@ -53,6 +53,12 @@ class SQLiteCursor:
     def close(self):
         self.cursor.close()
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
 
 class SQLiteConnection:
     """Adapta solo placeholders, diccionarios y FOR UPDATE para las pruebas."""
@@ -73,16 +79,9 @@ class SQLiteConnection:
 
 
 def create_database():
-    connection = sqlite3.connect(':memory:', check_same_thread=False)
-    connection.executescript('''
-        CREATE TABLE usuario (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT UNIQUE NOT NULL,
-            nombre TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
-            google_sub TEXT UNIQUE, password TEXT, rol INTEGER NOT NULL DEFAULT 1
-        );
-        CREATE TABLE eventos (id INTEGER PRIMARY KEY, creador_evento INTEGER);
-        CREATE TABLE tareas (id INTEGER PRIMARY KEY, creador_tarea INTEGER);
-    ''')
+    import dev_database
+    connection = sqlite3.connect(':memory:', check_same_thread=False, detect_types=sqlite3.PARSE_DECLTYPES)
+    connection.executescript((Path(__file__).resolve().parents[1] / 'sql/dev_schema.sql').read_text(encoding='utf-8'))
     return connection
 
 
@@ -202,7 +201,7 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.login().status_code, 302)
         self.assert_logged_in('pedro@example.com')
         original_key = user['usuario']
-        self.database.execute('INSERT INTO tareas VALUES (1, ?)', (user['id'],))
+        self.database.execute("INSERT INTO tareas (id,nombre,fecha_limite,creador_tarea) VALUES (1,'Tarea de prueba','2099-01-01',?)", (user['id'],))
         self.database.commit()
         self.assertEqual(self.post('/cambiar-nombre', nuevo_nombre='Pedro actualizado').status_code, 302)
         user = db.obtener_usuario_por_email('pedro@example.com')

@@ -1,0 +1,4 @@
+<label class="all-day-toggle">
+  <input type="checkbox" name="todo_el_dia" value="1" {% if (item is defined and item.todo_el_dia) or request.form.get('todo_el_dia') %}checked{% endif %}>
+  <span>Todo el día <small>Desde las 00:00 del primer día hasta las 23:59 del último.</small></span>
+</label>
