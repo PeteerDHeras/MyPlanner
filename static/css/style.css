@@ -15,9 +15,6 @@
   main.flex-grow-1 {
     padding: 1rem !important;
   }
-  .d-flex {
-    flex-direction: column !important;
-  }
   .row.mt-3 {
     margin-top: 1rem !important;
   }
@@ -63,9 +60,7 @@ main {
 }
 /* Mantener altura mínima para permitir footer sticky y espacio para contenido */
 html, body { min-height:100vh; }
-body { display:flex; flex-direction:row; }
-/* Wrapper principal si se usa flex en base.html */
-.d-flex { width:100%; }
+body { display:block; }
 
 /* Footer fijo visible siempre */
 .site-footer { position:fixed; bottom:0; left:0; right:0; background:#f8f9fa; z-index:1050; }

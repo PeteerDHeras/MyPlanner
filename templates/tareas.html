@@ -63,25 +63,26 @@
     }
 </style>
 
-<main class="flex-1 p-8 bg-background-light text-text-light">
-    <div class="flex flex-col gap-8 max-w-4xl mx-auto">
+<section class="collection-page tasks-page">
+    <header class="page-header"><div><p class="page-eyebrow">TU ESPACIO PERSONAL</p><h1 class="page-title">Tareas</h1><p class="page-description">Pon en orden tus pendientes y sigue avanzando.</p></div></header>
+    <div class="collection-content">
 
         <!-- Barra de búsqueda -->
-        <div class="px-4 py-3">
-            <label class="flex flex-col min-w-40 h-12 w-full max-w-lg mx-auto">
+        <div class="collection-search">
+            <label class="flex flex-col min-w-40 h-12 w-full max-w-lg">
                 <div class="flex w-full flex-1 items-stretch rounded-xl h-full shadow-sm bg-white border border-gray-300 focus-within:ring-2 focus-within:ring-primary focus-within:border-primary transition-all">
                     <div class="text-gray-500 flex items-center justify-center pl-4">
                         <span class="material-symbols-outlined">search</span>
                     </div>
                     <input id="search-tareas"
                         class="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden text-text-light focus:outline-0 border-0 bg-transparent h-full placeholder:text-gray-400 px-4 pl-2 text-base font-normal rounded-r-xl"
-                        placeholder="Buscar tareas por nombre" />
+                        aria-label="Buscar tareas" placeholder="Buscar tareas por nombre" />
                 </div>
             </label>
         </div>
 
         <!-- Botón Crear Nueva -->
-        <div class="px-4">
+        <div class="collection-actions">
             <a href="{{ url_for('crear_tarea_view', referer='tareas') }}"
                 class="inline-flex items-center justify-center rounded-lg px-4 py-2 bg-green-500 text-white hover:bg-green-600 transition-colors">
                 <span class="material-symbols-outlined mr-2">add_task</span>
@@ -162,14 +163,14 @@
                     <!-- Botones de Acción (en la misma fila en móvil) -->
                     <div class="flex items-start gap-2 flex-shrink-0 sm:hidden">
                         <button data-id="{{ tarea.id }}" data-type="tarea"
-                            class="btn-view-task inline-flex items-center justify-center p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
+                            aria-label="Editar tarea {{ tarea.nombre }}" class="btn-view-task inline-flex items-center justify-center p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
                             <span class="material-symbols-outlined text-sm">edit</span>
                         </button>
                         
                         <button type="button"
                                 data-tarea-id="{{ tarea.id }}"
                                 data-tarea-nombre="{{ tarea.nombre }}"
-                                class="btn-delete-tarea inline-flex items-center justify-center p-2 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50">
+                                aria-label="Eliminar tarea {{ tarea.nombre }}" class="btn-delete-tarea inline-flex items-center justify-center p-2 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50">
                             <span class="material-symbols-outlined text-sm">delete</span>
                         </button>
                     </div>
@@ -178,22 +179,28 @@
                 <!-- Botones de Acción (Desktop - ocultos en móvil) -->
                 <div class="hidden sm:flex items-center gap-2 flex-shrink-0">
                     <button data-id="{{ tarea.id }}" data-type="tarea"
-                        class="btn-view-task inline-flex items-center justify-center p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
+                        aria-label="Editar tarea {{ tarea.nombre }}" class="btn-view-task inline-flex items-center justify-center p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
                         <span class="material-symbols-outlined text-sm">edit</span>
                     </button>
                     
                     <button type="button"
                             data-tarea-id="{{ tarea.id }}"
                             data-tarea-nombre="{{ tarea.nombre }}"
-                            class="btn-delete-tarea inline-flex items-center justify-center p-2 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50">
+                            aria-label="Eliminar tarea {{ tarea.nombre }}" class="btn-delete-tarea inline-flex items-center justify-center p-2 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50">
                         <span class="material-symbols-outlined text-sm">delete</span>
                     </button>
                 </div>
             </div>
+            {% else %}
+            <div class="empty-state">
+                <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+                <h2>Todo despejado</h2>
+                <p>Crea tu primera tarea y empieza a organizar tu semana.</p>
+            </div>
             {% endfor %}
         </div>
     </div>
-</main>
+</section>
 
 <script>
 // Sistema de checkbox con actualización automática

@@ -2,7 +2,7 @@
 {% block title %}MyPlanner - Ajustes{% endblock %}
 {% block content %}
 
-<div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 via-blue-50 to-indigo-50 py-12 px-4">
+<div class="form-page flex items-center justify-center bg-gradient-to-br from-gray-50 via-blue-50 to-indigo-50 py-12 px-4">
   <div class="w-full max-w-2xl">
     <!-- Header -->
     <div class="text-center mb-6">
@@ -26,159 +26,54 @@
     </div>
     {% endif %}
 
-    <!-- Información actual del usuario -->
-    <div class="bg-white rounded-2xl shadow-2xl p-4 sm:p-8 mb-6">
-      <h3 class="text-lg sm:text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-        <span class="material-symbols-outlined">person</span>
-        <span>Información de la cuenta</span>
-      </h3>
-      <div class="bg-gray-50 rounded-lg p-3 sm:p-4">
-        <p class="text-sm sm:text-base text-gray-700"><strong>Usuario actual:</strong> {{ session.get('usuario') }}</p>
-      </div>
-    </div>
+    <section class="surface-card account-section">
+      <h3 class="account-section-title"><span class="material-symbols-outlined" aria-hidden="true">account_circle</span>Tu cuenta</h3>
+      <dl class="account-details">
+        <div><dt>Nombre</dt><dd>{{ cuenta.nombre }}</dd></div>
+        <div><dt>Email</dt><dd>{{ cuenta.email }}</dd></div>
+      </dl>
+      <p class="auth-hint">Este email identifica tu cuenta. Tu nombre visible se puede cambiar.</p>
+    </section>
 
-    <!-- Cambiar nombre de usuario -->
-    <div class="bg-white rounded-2xl shadow-2xl p-4 sm:p-8 mb-6">
-      <h3 class="text-lg sm:text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-        <span class="material-symbols-outlined">edit</span>
-        <span>Cambiar nombre de usuario</span>
-      </h3>
-      <form method="POST" action="{{ url_for('cambiar_nombre_usuario') }}" class="space-y-4">
-        <div>
-          <label for="nuevo_nombre" class="block text-sm font-semibold text-gray-700 mb-2">
-            Nuevo nombre de usuario *
-          </label>
-          <input 
-            type="text" 
-            id="nuevo_nombre" 
-            name="nuevo_nombre" 
-            class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition duration-200"
-            placeholder="Ingresa tu nuevo nombre de usuario"
-            required
-          >
-          <p class="text-xs text-gray-500 mt-1 ml-1">
-            Entre 3 y 50 caracteres, solo letras y números
-          </p>
-        </div>
-        <div>
-          <label for="password_confirmar" class="block text-sm font-semibold text-gray-700 mb-2">
-            Contraseña actual (para confirmar) *
-          </label>
-          <input 
-            type="password" 
-            id="password_confirmar" 
-            name="password_confirmar" 
-            class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition duration-200"
-            placeholder="Confirma tu contraseña actual"
-            required
-          >
-        </div>
-        <button 
-          type="submit"
-          class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-600 text-white py-3 px-6 rounded-lg font-semibold shadow-lg hover:from-indigo-600 hover:to-purple-700 transform hover:scale-[1.02] transition duration-200"
-        >
-          <span class="material-symbols-outlined text-xl">save</span>
-          <span>Cambiar nombre</span>
-        </button>
+    <section class="surface-card account-section">
+      <h3 class="account-section-title"><span class="material-symbols-outlined" aria-hidden="true">edit</span>Nombre visible</h3>
+      <form method="POST" action="{{ url_for('cambiar_nombre_usuario') }}" class="account-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div><label for="nuevo_nombre">Cómo quieres que te llamemos</label>
+          <input id="nuevo_nombre" name="nuevo_nombre" value="{{ cuenta.nombre }}" autocomplete="name" minlength="2" maxlength="80" required></div>
+        <button type="submit" class="account-primary">Guardar nombre</button>
       </form>
-    </div>
+    </section>
 
-    <!-- Cambiar contraseña -->
-    <div class="bg-white rounded-2xl shadow-2xl p-4 sm:p-8 mb-6">
-      <h3 class="text-lg sm:text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-        <span class="material-symbols-outlined">lock</span>
-        <span>Cambiar contraseña</span>
-      </h3>
-      <form method="POST" action="{{ url_for('cambiar_password') }}" class="space-y-4">
-        <div>
-          <label for="password_actual" class="block text-sm font-semibold text-gray-700 mb-2">
-            Contraseña actual *
-          </label>
-          <input 
-            type="password" 
-            id="password_actual" 
-            name="password_actual" 
-            class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition duration-200"
-            placeholder="Tu contraseña actual"
-            required
-          >
-        </div>
-        <div>
-          <label for="password_nueva" class="block text-sm font-semibold text-gray-700 mb-2">
-            Nueva contraseña *
-          </label>
-          <div class="relative">
-            <input 
-              type="password" 
-              id="password_nueva" 
-              name="password_nueva" 
-              class="w-full px-4 py-3 pr-10 border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition duration-200"
-              placeholder="Ingresa tu nueva contraseña"
-              required
-            >
-            <button 
-              type="button"
-              onclick="togglePasswordVisibility('password_nueva', 'eye-nueva')"
-              class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 transition focus:outline-none border-0 bg-transparent cursor-pointer"
-              style="outline: none !important; box-shadow: none !important;"
-            >
-              <span id="eye-nueva" class="material-symbols-outlined text-xl">visibility</span>
-            </button>
-          </div>
-          <div class="bg-blue-50 rounded-lg p-3 mt-2">
-            <p class="text-xs text-blue-800 font-medium mb-1">Requisitos de contraseña:</p>
-            <ul class="text-xs text-blue-700 space-y-1 ml-2">
-              <li class="flex items-start">
-                <span class="material-symbols-outlined text-xs mr-1 mt-0.5">check_circle</span>
-                Mínimo 8 caracteres
-              </li>
-              <li class="flex items-start">
-                <span class="material-symbols-outlined text-xs mr-1 mt-0.5">check_circle</span>
-                Al menos 1 letra mayúscula
-              </li>
-              <li class="flex items-start">
-                <span class="material-symbols-outlined text-xs mr-1 mt-0.5">check_circle</span>
-                Al menos 1 letra minúscula
-              </li>
-              <li class="flex items-start">
-                <span class="material-symbols-outlined text-xs mr-1 mt-0.5">check_circle</span>
-                Al menos 1 número
-              </li>
-            </ul>
-          </div>
-        </div>
-        <div>
-          <label for="password_nueva_confirmar" class="block text-sm font-semibold text-gray-700 mb-2">
-            Confirmar nueva contraseña *
-          </label>
-          <div class="relative">
-            <input 
-              type="password" 
-              id="password_nueva_confirmar" 
-              name="password_nueva_confirmar" 
-              class="w-full px-4 py-3 pr-10 border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition duration-200"
-              placeholder="Confirma tu nueva contraseña"
-              required
-            >
-            <button 
-              type="button"
-              onclick="togglePasswordVisibility('password_nueva_confirmar', 'eye-confirmar')"
-              class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 transition focus:outline-none border-0 bg-transparent cursor-pointer"
-              style="outline: none !important; box-shadow: none !important;"
-            >
-              <span id="eye-confirmar" class="material-symbols-outlined text-xl">visibility</span>
-            </button>
-          </div>
-        </div>
-        <button 
-          type="submit"
-          class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-pink-600 text-white py-3 px-6 rounded-lg font-semibold shadow-lg hover:from-purple-600 hover:to-pink-700 transform hover:scale-[1.02] transition duration-200"
-        >
-          <span class="material-symbols-outlined text-xl">lock_reset</span>
-          <span>Cambiar contraseña</span>
-        </button>
+    <section class="surface-card account-section">
+      <h3 class="account-section-title"><span class="material-symbols-outlined" aria-hidden="true">shield</span>Métodos de acceso</h3>
+      <div class="account-method"><span>Email y contraseña</span><span class="account-status">{{ 'Activado' if cuenta.password else 'Sin contraseña' }}</span></div>
+      <div class="account-method"><span>Google</span><span class="account-status">{{ 'Vinculado' if cuenta.google_sub else 'Sin vincular' }}</span></div>
+      {% if not cuenta.google_sub %}
+        <p class="auth-hint">Vincula una cuenta de Google con el mismo email para acceder de las dos formas.</p>
+        {% if google_enabled %}
+        <form method="POST" action="{{ url_for('vincular_google') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="google-button">{% include '_google_icon.html' %}<span>Vincular Google</span></button>
+        </form>
+        {% else %}<p class="auth-hint">Google no está disponible por el momento.</p>{% endif %}
+      {% endif %}
+    </section>
+
+    <section class="surface-card account-section">
+      <h3 class="account-section-title"><span class="material-symbols-outlined" aria-hidden="true">lock</span>{{ 'Cambiar contraseña' if cuenta.password else 'Crear una contraseña' }}</h3>
+      {% if not cuenta.password %}<p class="auth-hint">Añade una contraseña para entrar también con tu email. Por seguridad, debes haber iniciado sesión con Google en los últimos 10 minutos.</p>{% endif %}
+      <form method="POST" action="{{ url_for('cambiar_password') }}" class="account-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if cuenta.password %}
+        <div><label for="password_actual">Contraseña actual</label><input id="password_actual" name="password_actual" type="password" autocomplete="current-password" required></div>
+        {% endif %}
+        <div><label for="password_nueva">Nueva contraseña</label><input id="password_nueva" name="password_nueva" type="password" autocomplete="new-password" minlength="8" aria-describedby="new-password-help" required>
+          <p id="new-password-help" class="auth-hint">Al menos 8 caracteres, una mayúscula, una minúscula y un número. Máximo 72 bytes.</p></div>
+        <div><label for="password_nueva_confirmar">Repetir nueva contraseña</label><input id="password_nueva_confirmar" name="password_nueva_confirmar" type="password" autocomplete="new-password" minlength="8" required></div>
+        <button type="submit" class="account-primary">Guardar contraseña</button>
       </form>
-    </div>
+    </section>
 
     <!-- SECCIÓN ADMIN: Solo visible si es_admin -->
     {% if es_admin %}
@@ -240,7 +135,7 @@
               {% for u in admin_data.usuarios %}
               <tr>
                 <td class="px-4 py-2 text-gray-900">{{ u.id }}</td>
-                <td class="px-4 py-2 font-medium text-gray-900">{{ u.usuario }}</td>
+                <td class="px-4 py-2 font-medium text-gray-900">{{ u.nombre or u.email or u.usuario }}</td>
                 <td class="px-4 py-2">
                   {% if u.rol == 3 or u.rol == '3' %}
                   <span class="px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800">Admin</span>
@@ -253,7 +148,7 @@
                   <button type="button"
                           class="btn-delete-usuario text-red-600 hover:text-red-900"
                           data-usuario-id="{{ u.id }}"
-                          data-usuario-nombre="{{ u.usuario }}">
+                          data-usuario-nombre="{{ u.nombre or u.email or u.usuario }}">
                     <span class="material-symbols-outlined text-sm">delete</span>
                   </button>
                   {% else %}
@@ -323,7 +218,7 @@
           <select id="filtro-usuario-eventos" class="w-full sm:w-64 px-3 py-2 border border-gray-300 rounded-md text-sm bg-white" onchange="filtrarEventos()">
             <option value="">-- Todos los usuarios --</option>
             {% for u in admin_data.usuarios %}
-              <option value="{{ u.id }}">{{ u.usuario }}</option>
+              <option value="{{ u.id }}">{{ u.nombre or u.email or u.usuario }}</option>
             {% endfor %}
           </select>
         </div>
@@ -371,7 +266,7 @@
           <select id="filtro-usuario-tareas" class="w-full sm:w-64 px-3 py-2 border border-gray-300 rounded-md text-sm bg-white" onchange="filtrarTareas()">
             <option value="">-- Todos los usuarios --</option>
             {% for u in admin_data.usuarios %}
-              <option value="{{ u.id }}">{{ u.usuario }}</option>
+              <option value="{{ u.id }}">{{ u.nombre or u.email or u.usuario }}</option>
             {% endfor %}
           </select>
         </div>

@@ -1,0 +1,12 @@
+{% if google_enabled %}
+<a href="{{ url_for('google_login') }}" class="google-button">
+    {% include '_google_icon.html' %}
+    <span>Continuar con Google</span>
+</a>
+{% else %}
+<button type="button" class="google-button" disabled aria-describedby="google-unavailable">
+    {% include '_google_icon.html' %}
+    <span>Continuar con Google</span>
+</button>
+<p id="google-unavailable" class="auth-hint">Google no está disponible por el momento.</p>
+{% endif %}

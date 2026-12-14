@@ -50,11 +50,13 @@
 </style>
 
 <!-- Panel Principal -->
-<div class="container-fluid">
-	<header class="flex flex-col md:flex-row justify-center md:justify-between items-center gap-4 mb-8">
-		<p
-			class="text-gray-900 text-3xl md:text-4xl font-black leading-tight tracking-tighter text-center md:text-left">
-			Panel Principal</p>
+<div class="dashboard-page">
+	<header class="page-header">
+        <div>
+            <p class="page-eyebrow">TU AGENDA, A TU RITMO</p>
+            <h1 class="page-title">Panel principal</h1>
+            <p class="page-description">Un vistazo a tu semana y a lo que viene.</p>
+        </div>
 		<div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
 
 			<!-- Nuevo evento -->
@@ -74,16 +76,16 @@
 	</header>
 
 
-	<section class="flex flex-col gap-8">
-		<div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+	<section class="dashboard-sections">
+		<div class="dashboard-overview">
 			<!-- Resumen semanal -->
-			<div class="bg-card-light p-6 rounded-xl shadow-sm flex flex-col items-start gap-4">
-				<h2 class="text-gray-900 text-xl font-bold leading-tight tracking-tight">
+			<div class="surface-card flex flex-col items-start gap-4">
+				<h2 class="section-title">
 					Resumen semanal
 				</h2>
 
 				<!-- Tareas completadas/Totales -->
-				<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+				<div class="grid grid-cols-2 gap-3 w-full">
 					<div class="bg-primary/10 p-3 rounded-lg flex flex-col items-start justify-center">
 						<p class="text-gray-600 text-sm font-medium">Tareas Completadas</p>
 						<p class="text-primary text-3xl font-bold" id="contador-tareas">
@@ -100,18 +102,18 @@
 				</div>
 			</div>
 
-			<!-- Tareas de la Semana -->
-			<div class="bg-card-light p-6 rounded-xl shadow-sm flex flex-col items-start gap-4">
-				<h2 class="text-gray-900 text-[22px] font-bold leading-tight tracking-[-0.015em]">
-					Tareas de la Semana
+			<!-- Tareas de la semana -->
+			<div class="surface-card flex flex-col items-start gap-4">
+				<h2 class="section-title">
+					Tareas de la semana
 				</h2>
 
 				<!-- Lista de tareas hoy con altura fija y scroll -->
-				<div class="flex flex-col gap-2 p-1 w-full max-h-30 overflow-y-auto pr-2">
+				<div class="flex flex-col gap-2 p-1 w-full max-h-40 overflow-y-auto pr-2">
 					{% if tareas_hoy %}
 					{% for tarea in tareas_hoy %}
 					<div class="flex items-center gap-3 w-full">
-						<input type="checkbox"
+						<input type="checkbox" aria-label="Completar tarea {{ tarea.nombre }}"
 							class="tarea-checkbox h-5 w-5 rounded border-gray-300 bg-gray-50 text-primary focus:ring-primary focus:ring-offset-background-light cursor-pointer"
 							id="tarea-{{ tarea.id }}" data-tarea-id="{{ tarea.id }}" {% if tarea.estado==1 %}checked{%
 							endif %} />
@@ -145,9 +147,9 @@
 					{% endif %}
 				</div>
 
-				<div class="flex justify-end w-full mt-2">
+				<div class="flex justify-end w-full mt-auto">
 					<a href="{{ url_for('ver_tareas') }}"
-						class="bg-green-500 hover:bg-green-600 text-white font-medium py-2 px-2 flex items-center rounded-lg gap-2">
+						class="text-link inline-flex items-center gap-2">
 						<span class="material-symbols-outlined">check_circle</span>
 						Ver todas las tareas
 					</a>
@@ -157,8 +159,8 @@
 
 		<!-- Calendario - Ocupa todo el ancho -->
 		<div class="w-full mt-1">
-			<div class="bg-card-light p-6 rounded-xl shadow-sm flex flex-col items-center gap-4">
-				<h2 class="text-gray-900 text-[22px] font-bold leading-tight tracking-[-0.015em]">
+			<div class="surface-card calendar-card flex flex-col items-start gap-4">
+				<h2 class="section-title">
 					Calendario
 				</h2>
 				<div id="calendar" class="w-full overflow-x-auto"></div>

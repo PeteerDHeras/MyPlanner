@@ -287,7 +287,13 @@ document.addEventListener('DOMContentLoaded', function () {
       center: 'title',
       right: 'dayGridMonth,timeGridWeek,timeGridDay'
     },
-    height: 760,
+    height: Math.max(480, Math.min(660, window.innerHeight - 250)),
+    buttonText: { today: 'Hoy', month: 'Mes', week: 'Semana', day: 'Día' },
+    allDayText: 'Todo el día',
+    noEventsText: 'No hay eventos',
+    windowResize: function() {
+      calendar.setOption('height', Math.max(480, Math.min(660, window.innerHeight - 250)));
+    },
     editable: true,          // permite drag & drop
     selectable: true,
     // Rango de horas visible en vistas semana/día

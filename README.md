@@ -124,3 +124,7 @@ Gracias al profesorado del ciclo de DAW por el apoyo y orientación durante todo
 ---
 
 
+
+## Acceso por email y Google
+
+Configuración, migración de TiDB y pruebas: [guía de autenticación](docs/autenticacion.md). Los scripts SQL están en `sql/`; deben ejecutarse manualmente antes de desplegar esta versión.

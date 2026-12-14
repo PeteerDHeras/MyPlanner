@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta
 import mysql.connector
 from mysql.connector import pooling
-import bcrypt
 import re
 import os
 from dotenv import load_dotenv
@@ -41,24 +40,6 @@ def validar_input_texto(texto, max_length=100, allow_blank=False):
         return allow_blank
     if len(texto) > max_length:
         return False
-    return True
-
-
-def validar_usuario_password(usuario, password):
-    """Valida usuario y contraseña de forma básica.
-
-    - Usuario: obligatorio, <=50, caracteres permitidos alfanumérico + _ - @ .
-    - Password: obligatorio, <=100. (La complejidad se comprueba en app.py para registro.)
-    """
-    if not isinstance(usuario, str) or not isinstance(password, str):
-        return False
-    if not usuario or not password:
-        return False
-    if len(usuario) > 50 or len(password) > 100:
-        return False
-    if not re.match(r'^[a-zA-Z0-9_\-@.]+$', usuario):
-        return False
-    # No chequeamos SQL keywords porque usamos consultas parametrizadas.
     return True
 
 
@@ -164,67 +145,127 @@ def invalidate_cache(pattern=None):
 
 # ----------- FUNCIONES PARA GESTIONAR USUARIOS -------------------
 
-# REGISTRAR USUARIO
-def registrar_usuario(nombre, contraseña, rol_id):
-    # VALIDAR ANTES DE CONECTAR
-    if not validar_usuario_password(nombre, contraseña):
-        raise ValueError("Datos de usuario inválidos o sospechosos")
-    
-    conn = get_connection()
-    try:
-        cursor = conn.cursor()
-        hashed = bcrypt.hashpw(contraseña.encode('utf-8'), bcrypt.gensalt())
-        # Tabla real en el esquema: usuario (minúsculas)
-        query = "INSERT INTO usuario (usuario, password, rol) VALUES (%s, %s, %s)"
-        cursor.execute(query, (nombre, hashed.decode('utf-8'), rol_id))
-        conn.commit()
-    except Exception as e:
-        conn.rollback()
-        raise e
-    finally:
-        conn.close()
-
-# VERIFICAR USUARIO
-def verificar_usuario(nombre, contraseña):
-    # VALIDAR ANTES DE CONECTAR - PROTECCIÓN SQL INJECTION
-    if not validar_usuario_password(nombre, contraseña):
-        return False
-    
-    conn = get_connection()
-    try:
-        cursor = conn.cursor()
-        # Tabla real: usuario
-        cursor.execute("SELECT password FROM usuario WHERE usuario=%s", (nombre,))
-        result = cursor.fetchone()
-        if not result:
-            return False
-        return bcrypt.checkpw(contraseña.encode('utf-8'), result[0].encode('utf-8'))
-    except Exception:
-        return False
-    finally:
-        conn.close()
-
-# Obtener usuario por nombre
 def obtener_usuario_por_nombre(nombre):
-    """Recupera un usuario por nombre incluyendo su hash de contraseña.
-
-    Se usa en procesos que requieren verificación de contraseña (cambio de nombre,
-    cambio de password, login ya tiene verificación propia). Devuelve None si el
-    nombre no pasa validación o no existe.
-    """
+    """Busca por la clave interna estable; el nombre visible se guarda aparte."""
     if not nombre or not validar_input_texto(nombre, 50):
         return None
-
     conn = get_connection()
     try:
         cursor = conn.cursor(dictionary=True)
-        # Incluir password para operaciones que necesitan verificación
-        cursor.execute("SELECT id, usuario, rol, password FROM usuario WHERE usuario = %s", (nombre,))
+        cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password FROM usuario WHERE usuario = %s", (nombre,))
         return cursor.fetchone()
-    except Exception:
-        return None
     finally:
         conn.close()
+
+
+def obtener_usuario_por_email(email):
+    from auth_utils import normalizar_email
+    email = normalizar_email(email)
+    conn = get_connection()
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password FROM usuario WHERE email = %s", (email,))
+        return cursor.fetchone()
+    finally:
+        conn.close()
+
+
+def registrar_usuario(email, nombre, password):
+    from auth_utils import normalizar_email, validar_nombre, hash_password
+    import secrets
+    email = normalizar_email(email)
+    nombre = validar_nombre(nombre)
+    password_hash = hash_password(password)
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO usuario (usuario, nombre, email, password, rol) VALUES (%s, %s, %s, %s, %s)",
+            ('u_' + secrets.token_hex(16), nombre, email, password_hash, 1))
+        conn.commit()
+    except mysql.connector.IntegrityError:
+        conn.rollback()
+        raise ValueError('Ya existe una cuenta con ese email. Inicia sesión con tu método habitual.') from None
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def obtener_o_crear_usuario_google(sub, email, nombre, vincular_usuario_id=None):
+    """Identifica por sub. Solo vincula una cuenta local tras autenticarla."""
+    from auth_utils import normalizar_email, validar_nombre
+    import secrets
+    if not isinstance(sub, str) or not sub or len(sub) > 255:
+        raise ValueError('Google no ha devuelto una identidad válida.')
+    email = normalizar_email(email)
+    nombre = validar_nombre(nombre)
+    conn = get_connection()
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password FROM usuario WHERE google_sub = %s FOR UPDATE", (sub,))
+        user = cursor.fetchone()
+        if user:
+            if vincular_usuario_id is not None and user['id'] != vincular_usuario_id:
+                raise ValueError('Esta cuenta de Google ya está vinculada a otra cuenta.')
+            if user['email'] != email:
+                cursor.execute("UPDATE usuario SET email = %s WHERE id = %s", (email, user['id']))
+                user['email'] = email
+        else:
+            cursor.execute("SELECT id, usuario, nombre, email, google_sub, rol, password FROM usuario WHERE email = %s FOR UPDATE", (email,))
+            user = cursor.fetchone()
+            if user:
+                if user['id'] != vincular_usuario_id or user.get('google_sub'):
+                    raise ValueError('Ya existe una cuenta con ese email. Inicia sesión con contraseña y vincula Google desde Ajustes.')
+                cursor.execute("UPDATE usuario SET google_sub = %s WHERE id = %s", (sub, user['id']))
+                user['google_sub'] = sub
+            else:
+                if vincular_usuario_id is not None:
+                    raise ValueError('Elige la cuenta de Google con el mismo email que tu cuenta de MyPlanner.')
+                key = 'u_' + secrets.token_hex(16)
+                cursor.execute("INSERT INTO usuario (usuario, nombre, email, google_sub, password, rol) VALUES (%s, %s, %s, %s, NULL, %s)", (key, nombre, email, sub, 1))
+                user = dict(id=cursor.lastrowid, usuario=key, nombre=nombre, email=email, google_sub=sub, password=None, rol=1)
+        conn.commit()
+        return user
+    except mysql.connector.IntegrityError:
+        conn.rollback()
+        raise ValueError('El email o la cuenta de Google ya están en uso. Inicia sesión de nuevo.') from None
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def actualizar_nombre_usuario(usuario_id, nombre):
+    from auth_utils import validar_nombre
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE usuario SET nombre = %s WHERE id = %s", (validar_nombre(nombre), usuario_id))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def actualizar_password_usuario(usuario_id, password):
+    from auth_utils import hash_password
+    password_hash = hash_password(password)
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE usuario SET password = %s WHERE id = %s", (password_hash, usuario_id))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
 
 #--------------------- FUNCIONES PARA GESTIONAR EVENTOS ------------------------------
 
@@ -600,7 +641,7 @@ def obtener_usuarios():
     """Devuelve la lista de usuarios (id, nombre y rol) para el admin."""
     conn = get_connection()
     cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT id, usuario, rol FROM usuario ORDER BY usuario ASC")
+    cursor.execute("SELECT id, usuario, nombre, email, rol FROM usuario ORDER BY nombre ASC")
     usuarios = cursor.fetchall()
     conn.close()
     return usuarios

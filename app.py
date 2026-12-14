@@ -1,17 +1,9 @@
-"""Aplicación Flask principal.
-
-Este fichero contiene las rutas y vistas del proyecto.
-He añadido comentarios explicativos y dejado las líneas de
-`@login_required` comentadas (con la marca "TODO: activar login_required")
-en cada ruta para poder activarlas fácilmente en el futuro.
-
-Notas:
-- Mantén la clave secreta en variables de entorno en producción.
-"""
+"""Rutas de MyPlanner, sesiones y acceso por email u OpenID Connect con Google."""
 
 from datetime import datetime, time, timedelta
 import secrets
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify, flash, get_flashed_messages
+import time as system_time
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify, flash, get_flashed_messages, g
 from functools import wraps
 from db import *  # funciones de acceso a datos: obtener_eventos, crear_tarea, etc.
 from models import Evento, Tarea
@@ -23,6 +15,9 @@ from utils import (normalizar_hora, normalizar_fecha, validar_fechas,
                    validar_longitud, validar_rango_horas)
 import os
 from dotenv import load_dotenv
+from authlib.integrations.flask_client import OAuth
+from auth_utils import (normalizar_email, validar_nombre, validar_password,
+                        comprobar_password, csrf_token, csrf_protected)
 
 # Cargar variables de entorno
 load_dotenv()
@@ -30,7 +25,34 @@ load_dotenv()
 
 # ------------------ CONFIGURACIÓN FLASK ------------------
 app = Flask(__name__)
-app.secret_key = os.getenv('SECRET_KEY', 'clave_secreta_segura')
+if os.getenv('FLASK_ENV') == 'production' and not os.getenv('SECRET_KEY'):
+    raise RuntimeError('Configura SECRET_KEY antes de arrancar en producción.')
+app.secret_key = os.getenv('SECRET_KEY') or secrets.token_hex(32)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE='Lax',
+    SESSION_COOKIE_SECURE=os.getenv('FLASK_ENV') == 'production',
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=24),
+    GOOGLE_CLIENT_ID=os.getenv('GOOGLE_CLIENT_ID', ''),
+    GOOGLE_CLIENT_SECRET=os.getenv('GOOGLE_CLIENT_SECRET', ''),
+    GOOGLE_REDIRECT_URI=os.getenv('GOOGLE_REDIRECT_URI', ''),
+)
+oauth = OAuth(app)
+oauth.register(
+    name='google',
+    server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
+    client_kwargs={'scope': 'openid email profile', 'code_challenge_method': 'S256', 'timeout': 15},
+)
+
+
+def google_disponible():
+    return bool(app.config['GOOGLE_CLIENT_ID'] and app.config['GOOGLE_CLIENT_SECRET']
+                and app.config['GOOGLE_REDIRECT_URI'])
+
+
+@app.context_processor
+def account_context():
+    return {'csrf_token': csrf_token, 'google_enabled': google_disponible()}
 
 # Sesiones activas (usuario -> {'token': str, 'last_active': datetime})
 # Nota: En producción con múltiples procesos/containers conviene usar tabla en BD o Redis.
@@ -75,16 +97,7 @@ def capitalizar_primera(valor):
         return ''
     return valor[0].upper() + valor[1:]
 
-# Limpieza automática SOLO en desarrollo (cuando debug=True)
-# En producción usa el endpoint /admin/limpiar-datos o un cron job externo
-if os.getenv('FLASK_ENV', 'development') == 'development':
-    try:
-        eventos_eliminados, tareas_eliminadas = limpiar_datos_antiguos(dias=3)
-        if eventos_eliminados > 0 or tareas_eliminadas > 0:
-            print(f"[LIMPIEZA AUTOMÁTICA] Se eliminaron {eventos_eliminados} eventos y {tareas_eliminadas} tareas antiguas (más de 3 días)")
-    except Exception as e:
-        print(f"[ERROR] No se pudo ejecutar la limpieza automática: {e}")
-
+# La limpieza de datos se ejecuta únicamente desde la acción explícita de administración.
 
 # ------------------ HELPER FUNCTIONS ------------------
 
@@ -112,12 +125,7 @@ def time_to_str(val):
 
 # ------------------ AUTORIZACIÓN (decorador) ------------------
 def login_required(f):
-    """Decorador para rutas que requieren sesión iniciada.
-
-    Actualmente se deja disponible; las rutas contienen la línea
-    `# @login_required  TODO: activar login_required` comentada para
-    que el equipo pueda activarla rápidamente cuando lo desee.
-    """
+    """Exige una sesión vigente y una cuenta que siga existiendo en la BD."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
         usuario = session.get('usuario')
@@ -147,13 +155,24 @@ def login_required(f):
         now = datetime.utcnow()
         inactive_time = now - last_active
         
-        if inactive_time > timedelta(minutes=SESSION_TTL_MINUTES):
+        if (inactive_time > timedelta(minutes=SESSION_TTL_MINUTES) or
+                system_time.time() - session.get('authenticated_at', 0) > SESSION_MAX_AGE_HOURS * 3600):
             # Sesión expirada por inactividad
             session.clear()
             ACTIVE_USER_SESSIONS.pop(usuario, None)
             flash(f'Tu sesión expiró por inactividad ({SESSION_TTL_MINUTES} minutos). Por favor inicia sesión nuevamente.', 'error')
             return redirect(url_for('login'))
         
+        user = obtener_usuario_por_nombre(usuario)
+        if not user or user['id'] != session.get('user_id'):
+            ACTIVE_USER_SESSIONS.pop(usuario, None)
+            session.clear()
+            flash('La cuenta ya no está disponible. Inicia sesión de nuevo.', 'error')
+            return redirect(url_for('login'))
+        g.current_user = user
+        session['nombre'] = user['nombre']
+        session['email'] = user['email']
+        session['user_rol'] = user['rol']
         # Actualizar last_active
         data['last_active'] = now
         return f(*args, **kwargs)
@@ -169,80 +188,121 @@ def home():
     return redirect(url_for('login'))
 
 
-@app.route('/login', methods=['GET', 'POST'])
-def login():
-    """Maneja formulario de login y crea la sesión del usuario."""
-    # Si ya hay sesión activa válida, ir directo al dashboard
-    usuario = session.get('usuario')
-    token = session.get('session_token')
-    if usuario and token:
-        data = ACTIVE_USER_SESSIONS.get(usuario)
-        if data and data.get('token') == token:
-            # Sesión válida, redirigir a dashboard
-            return redirect(url_for('dashboard'))
-    
-    if request.method == 'POST':
-        usuario = sanitizar_texto(request.form.get('usuario', ''))
-        password = request.form.get('password', '')
-        force_login = request.form.get('force_login') == 'true'
-        
-        # Validaciones básicas login
-        errors = []
-        if not validar_no_vacio(usuario) or not validar_no_vacio(password):
-            errors.append('Usuario y contraseña requeridos')
-        if not validar_longitud(usuario, 50, 3):
-            errors.append('Usuario debe tener entre 3 y 50 caracteres')
-        if errors:
-            return render_template('login.html', errors=errors)
-        
-        # PASO 1: Limpiar sesiones expiradas globalmente
-        cleanup_expired_sessions()
-        
-        # PASO 2: Bloqueo si ya está activo en otro dispositivo y sesión no expirada
-        existing = ACTIVE_USER_SESSIONS.get(usuario)
-        if existing and not force_login:
-            # Comprobar expiración por inactividad (doble verificación)
-            last_active = existing.get('last_active')
-            if last_active:
-                inactive_time = datetime.utcnow() - last_active
-                
-                # Si la sesión está activa (no expirada)
-                if inactive_time < timedelta(minutes=SESSION_TTL_MINUTES):
-                    minutes_remaining = SESSION_TTL_MINUTES - int(inactive_time.total_seconds() / 60)
-                    return render_template(
-                        'login.html',
-                        errors=[f'Ya hay una sesión activa para este usuario (expira en ~{minutes_remaining} min). Si eres tú y no puedes acceder desde el otro dispositivo, usa "Forzar inicio de sesión" abajo.'],
-                        show_force_login=True,
-                        usuario_bloqueado=usuario
-                    )
-            
-            # Si llegamos aquí, la sesión ya expiró -> limpiarla
-            ACTIVE_USER_SESSIONS.pop(usuario, None)
-        
-        # PASO 3: Si force_login=true, cerrar sesión anterior forzadamente
-        if force_login and existing:
-            print(f"[FORCE LOGIN] Usuario '{usuario}' forzó cierre de sesión anterior")
-            ACTIVE_USER_SESSIONS.pop(usuario, None)
+def iniciar_sesion_usuario(user):
+    """Renueva la sesión solo después de comprobar la identidad."""
+    session.clear()
+    session.permanent = True
+    token = secrets.token_urlsafe(32)
+    session.update(usuario=user['usuario'], user_id=user['id'], nombre=user['nombre'],
+                   email=user['email'], user_rol=user.get('rol', 1), session_token=token,
+                   authenticated_at=system_time.time())
+    ACTIVE_USER_SESSIONS[user['usuario']] = {'token': token, 'last_active': datetime.utcnow()}
 
-        # PASO 4: Verificar credenciales
-        if verificar_usuario(usuario, password):
-            # Obtener información del usuario incluyendo rol
-            user = obtener_usuario_por_nombre(usuario)
-            session['usuario'] = usuario
-            session['user_rol'] = user.get('rol', 1) if user else 1
-            # Generar token único y registrar
-            token = secrets.token_urlsafe(16)
-            session['session_token'] = token
-            ACTIVE_USER_SESSIONS[usuario] = {
-                'token': token,
-                'last_active': datetime.utcnow()
-            }
-            print(f"[LOGIN] Usuario '{usuario}' inició sesión exitosamente (token: {token[:8]}...)")
-            return redirect(url_for('dashboard'))
-        
-        return render_template('login.html', errors=['Credenciales inválidas'])
-    
+
+@app.route('/login', methods=['GET', 'POST'])
+@csrf_protected
+def login():
+    usuario = session.get('usuario')
+    active = ACTIVE_USER_SESSIONS.get(usuario)
+    if active and active.get('token') == session.get('session_token'):
+        return redirect(url_for('dashboard'))
+    if request.method == 'POST':
+        try:
+            email = normalizar_email(request.form.get('email'))
+        except ValueError as exc:
+            return render_template('login.html', errors=[str(exc)]), 400
+        try:
+            user = obtener_usuario_por_email(email)
+            if user and comprobar_password(request.form.get('password', ''), user.get('password')):
+                cleanup_expired_sessions()
+                iniciar_sesion_usuario(user)
+                return redirect(url_for('dashboard'))
+            if not user:
+                comprobar_password(request.form.get('password', ''), None)
+        except Exception:
+            app.logger.exception('Error de base de datos durante el acceso por email')
+            return render_template('login.html', errors=['No se ha podido iniciar sesión. Inténtalo más tarde.']), 503
+        return render_template('login.html', errors=['Email o contraseña incorrectos. Si creaste tu cuenta con Google, continúa con Google.']), 401
     return render_template('login.html')
+
+
+@app.route('/auth/google')
+def google_login():
+    return comenzar_google()
+
+
+@app.route('/auth/google/vincular', methods=['POST'])
+@login_required
+@csrf_protected
+def vincular_google():
+    return comenzar_google(vincular_usuario_id=g.current_user['id'])
+
+
+def comenzar_google(vincular_usuario_id=None):
+    if not google_disponible():
+        flash('El acceso con Google todavía no está disponible. Puedes usar email y contraseña.', 'error')
+        return redirect(url_for('ajustes_usuario' if vincular_usuario_id else 'login'))
+    state = secrets.token_urlsafe(32)
+    session['google_flow'] = {
+        'state': state, 'link_user_id': vincular_usuario_id,
+        'session_token': session.get('session_token') if vincular_usuario_id else None,
+        'issued_at': system_time.time(),
+    }
+    try:
+        return oauth.google.authorize_redirect(
+            app.config['GOOGLE_REDIRECT_URI'], state=state,
+            nonce=secrets.token_urlsafe(32), prompt='select_account')
+    except Exception:
+        session.pop('google_flow', None)
+        app.logger.warning('No se pudo iniciar la autorización de Google')
+        flash('No se ha podido conectar con Google. Inténtalo de nuevo.', 'error')
+        return redirect(url_for('login'))
+
+
+@app.route('/auth/google/callback')
+def google_callback():
+    flow = session.pop('google_flow', {})
+    state = request.args.get('state', '')
+    if (not flow or not state or not secrets.compare_digest(state.encode(), flow.get('state', '').encode())
+            or system_time.time() - flow.get('issued_at', 0) > 600):
+        flash('La solicitud de Google ha caducado o no es válida. Vuelve a intentarlo.', 'error')
+        return redirect(url_for('login'))
+    link_id = flow.get('link_user_id')
+    try:
+        if not google_disponible():
+            raise ValueError('El acceso con Google no está disponible.')
+        # Authlib comprueba state, firma, issuer, audience, caducidad y nonce del ID token.
+        token = oauth.google.authorize_access_token(claims_options={
+            'iss': {'essential': True, 'values': ['https://accounts.google.com', 'accounts.google.com']},
+            'aud': {'essential': True, 'values': [app.config['GOOGLE_CLIENT_ID']]},
+        })
+        identity = token.get('userinfo')
+        if not token.get('id_token') or not identity or identity.get('email_verified') is not True:
+            raise ValueError('Google debe proporcionar un email verificado.')
+        email = normalizar_email(identity.get('email'))
+        if link_id is not None:
+            active = ACTIVE_USER_SESSIONS.get(session.get('usuario'), {})
+            if (session.get('user_id') != link_id or not flow.get('session_token')
+                    or active.get('token') != flow['session_token']
+                    or session.get('session_token') != flow['session_token']
+                    or email != session.get('email')):
+                raise ValueError('Para vincular Google, inicia sesión y elige una cuenta con el mismo email.')
+        nombre = identity.get('name') or email.split('@')[0]
+        if len(nombre.strip()) < 2:
+            nombre = email
+        user = obtener_o_crear_usuario_google(identity.get('sub'), email, nombre[:80], link_id)
+        cleanup_expired_sessions()
+        iniciar_sesion_usuario(user)
+        if link_id is not None:
+            flash('Google vinculado. Ya puedes usar ambos métodos de acceso.', 'success')
+        return redirect(url_for('ajustes_usuario' if link_id is not None else 'dashboard'))
+    except ValueError as exc:
+        flash(str(exc), 'error')
+    except Exception:
+        # No guardar ni mostrar tokens, códigos OAuth ni credenciales.
+        app.logger.warning('Falló la autenticación con Google')
+        flash('No se ha podido completar el acceso con Google. Vuelve a intentarlo.', 'error')
+    return redirect(url_for('ajustes_usuario' if link_id is not None and session.get('usuario') else 'login'))
 
 
 @app.route('/logout')
@@ -261,51 +321,23 @@ def logout():
 
 
 @app.route('/register', methods=['GET', 'POST'])
+@csrf_protected
 def register():
-    """Registro sencillo de usuario con rol por defecto 1.
-
-    Validaciones: nombre y contraseña requeridos, longitudes mínimas,
-    usuario no existente previamente. Tras registrar redirige a login.
-    """
     if request.method == 'POST':
-        import re
-        usuario = sanitizar_texto(request.form.get('usuario', ''))
-        password = request.form.get('password', '')
-        confirm = request.form.get('confirm', '')
-
-        # Reglas contraseña: min 8, al menos una mayúscula, una minúscula y un número, sin símbolos
-        patron_password = r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d]{8,}$'
-
-        # Validaciones básicas
-        errors = []
-        if not validar_no_vacio(usuario) or not validar_no_vacio(password):
-            errors.append('Usuario y contraseña son obligatorios')
-        if not validar_longitud(usuario, 50, 3):
-            errors.append('El usuario debe tener entre 3 y 50 caracteres')
-        if not re.match(r'^[a-zA-Z0-9]+$', usuario):
-            errors.append('El usuario solo puede contener letras y números')
-        if usuario != 'admin' and not re.match(patron_password, password):
-            errors.append('La contraseña debe tener mínimo 8 caracteres, incluir mayúscula, minúscula y número')
-        if password != confirm:
-            errors.append('Las contraseñas no coinciden')
-        if errors:
-            return render_template('register.html', errors=errors)
-
-        # Usuario existente
-        existente = obtener_usuario_por_nombre(usuario)
-        if existente:
-            return render_template('register.html', errors=['El usuario ya existe'])
-
         try:
-            registrar_usuario(usuario, password, 1)
-        except ValueError as e:
-            return render_template('register.html', errors=[str(e)])
+            email = normalizar_email(request.form.get('email'))
+            nombre = validar_nombre(request.form.get('nombre'))
+            password = validar_password(request.form.get('password', ''))
+            if password != request.form.get('confirm', ''):
+                raise ValueError('Las contraseñas no coinciden.')
+            registrar_usuario(email, nombre, password)
+        except ValueError as exc:
+            return render_template('register.html', errors=[str(exc)]), 400
         except Exception:
-            return render_template('register.html', errors=['Error interno registrando usuario'])
-
-        flash('Registro exitoso. Ahora puedes iniciar sesión', 'success')
+            app.logger.exception('Error de base de datos durante el registro')
+            return render_template('register.html', errors=['No se ha podido crear la cuenta. Inténtalo más tarde.']), 503
+        flash('Cuenta creada. Ya puedes iniciar sesión con tu email.', 'success')
         return redirect(url_for('login'))
-
     return render_template('register.html')
 
 
@@ -1066,7 +1098,7 @@ def _build_admin_data():
     usuarios = obtener_usuarios()
     eventos_raw = obtener_eventos()
     tareas_raw = obtener_tareas()
-    usuarios_map = {u['id']: u['usuario'] for u in usuarios}
+    usuarios_map = {u['id']: u['nombre'] or u['email'] or u['usuario'] for u in usuarios}
     for e in eventos_raw:
         e['creador_nombre'] = usuarios_map.get(e.get('creador_evento'), 'Desconocido')
     for t in tareas_raw:
@@ -1267,143 +1299,51 @@ def ajustes_usuario():
                 })
         admin_data['sesiones_activas'] = sesiones_activas
     
-    return render_template('ajustes_usuario.html', es_admin=es_admin, admin_data=admin_data)
+    return render_template('ajustes_usuario.html', es_admin=es_admin, admin_data=admin_data, cuenta=user)
 
 
 @app.route('/cambiar-nombre', methods=['POST'])
 @login_required
+@csrf_protected
 def cambiar_nombre_usuario():
-    """Cambiar el nombre de usuario actual."""
-    from db import obtener_usuario_por_nombre
-    import bcrypt
-    import re
-    
-    usuario_actual = session.get('usuario')
-    nuevo_nombre = sanitizar_texto(request.form.get('nuevo_nombre', ''))
-    password_confirmar = request.form.get('password_confirmar', '').strip()
-    
-    errors = []
-    
-    # Validaciones (mismas que en registro)
-    if not validar_no_vacio(nuevo_nombre):
-        errors.append('El nuevo nombre no puede estar vacío')
-    if not validar_longitud(nuevo_nombre, 50, 3):
-        errors.append('El nombre debe tener entre 3 y 50 caracteres')
-    if not re.match(r'^[a-zA-Z0-9]+$', nuevo_nombre):
-        errors.append('El usuario solo puede contener letras y números')
-    
-    # Verificar que el nuevo nombre no exista
-    user_existente = obtener_usuario_por_nombre(nuevo_nombre)
-    if user_existente and user_existente.get('usuario') != usuario_actual:
-        errors.append('Este nombre de usuario ya está en uso')
-    
-    # Verificar contraseña actual
-    user = obtener_usuario_por_nombre(usuario_actual)
-    if not user:
-        errors.append('Usuario no encontrado')
-    else:
-        password_hash = user.get('password')
-        if not bcrypt.checkpw(password_confirmar.encode('utf-8'), password_hash.encode('utf-8')):
-            errors.append('La contraseña actual es incorrecta')
-    
-    if errors:
-        # Reconstruir contexto admin si aplica
-        user = obtener_usuario_por_nombre(usuario_actual)
-        es_admin = user and user.get('rol', 1) == 3
-        admin_data = _build_admin_data() if es_admin else {}
-        return render_template('ajustes_usuario.html', errors=errors, es_admin=es_admin, admin_data=admin_data)
-    
-    # Actualizar el nombre de usuario
     try:
-        # Nota: necesitarías una función modificar_usuario en db.py
-        # Por ahora voy a usar una consulta directa
-        from db import get_connection
-        conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute("UPDATE usuario SET usuario = %s WHERE usuario = %s", (nuevo_nombre, usuario_actual))
-        conn.commit()
-        cursor.close()
-        conn.close()
-        
-        # Actualizar la sesión
-        session['usuario'] = nuevo_nombre
-        # Mantener sesión activa moviendo el token al nuevo nombre
-        token = session.get('session_token')
-        if token:
-            ACTIVE_USER_SESSIONS.pop(usuario_actual, None)
-            ACTIVE_USER_SESSIONS[nuevo_nombre] = {
-                'token': token,
-                'last_active': datetime.utcnow()
-            }
-        # Re-armar contexto ajustes
-        es_admin = user and user.get('rol', 1) == 3
-        admin_data = _build_admin_data() if es_admin else {}
-        return render_template('ajustes_usuario.html', success='Nombre de usuario actualizado correctamente', es_admin=es_admin, admin_data=admin_data)
-    except Exception as e:
-        es_admin = user and user.get('rol', 1) == 3
-        admin_data = _build_admin_data() if es_admin else {}
-        return render_template('ajustes_usuario.html', errors=[f'Error al actualizar el nombre: {str(e)}'], es_admin=es_admin, admin_data=admin_data)
+        nombre = validar_nombre(request.form.get('nuevo_nombre'))
+        actualizar_nombre_usuario(g.current_user['id'], nombre)
+        session['nombre'] = nombre
+        flash('Nombre actualizado.', 'success')
+    except ValueError as exc:
+        flash(str(exc), 'error')
+    except Exception:
+        app.logger.exception('Error al actualizar el nombre visible')
+        flash('No se ha podido actualizar el nombre.', 'error')
+    return redirect(url_for('ajustes_usuario'))
 
 
 @app.route('/cambiar-password', methods=['POST'])
 @login_required
+@csrf_protected
 def cambiar_password():
-    """Cambiar la contraseña del usuario actual."""
-    from db import obtener_usuario_por_nombre, get_connection
-    import bcrypt
-    import re
-    
-    usuario_actual = session.get('usuario')
-    password_actual = request.form.get('password_actual', '').strip()
-    password_nueva = request.form.get('password_nueva', '').strip()
-    password_nueva_confirmar = request.form.get('password_nueva_confirmar', '').strip()
-    
-    # Patrón de contraseña (mismo que en registro): min 8, mayúscula, minúscula y número
-    patron_password = r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d]{8,}$'
-    
-    errors = []
-    
-    # Validaciones
-    if not validar_no_vacio(password_actual):
-        errors.append('Debes ingresar tu contraseña actual')
-    if not validar_no_vacio(password_nueva):
-        errors.append('La nueva contraseña no puede estar vacía')
-    if not re.match(patron_password, password_nueva):
-        errors.append('La contraseña debe tener mínimo 8 caracteres, incluir mayúscula, minúscula y número')
-    if password_nueva != password_nueva_confirmar:
-        errors.append('Las contraseñas nuevas no coinciden')
-    
-    # Verificar contraseña actual
-    user = obtener_usuario_por_nombre(usuario_actual)
-    if not user:
-        errors.append('Usuario no encontrado')
-    else:
-        password_hash = user.get('password')
-        if not bcrypt.checkpw(password_actual.encode('utf-8'), password_hash.encode('utf-8')):
-            errors.append('La contraseña actual es incorrecta')
-    
-    if errors:
-        es_admin = user and user.get('rol', 1) == 3
-        admin_data = _build_admin_data() if es_admin else {}
-        return render_template('ajustes_usuario.html', errors=errors, es_admin=es_admin, admin_data=admin_data)
-    
-    # Actualizar la contraseña
+    user = g.current_user
     try:
-        nueva_hash = bcrypt.hashpw(password_nueva.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
-        
-        conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute("UPDATE usuario SET password = %s WHERE usuario = %s", (nueva_hash, usuario_actual))
-        conn.commit()
-        cursor.close()
-        conn.close()
-        es_admin = user and user.get('rol', 1) == 3
-        admin_data = _build_admin_data() if es_admin else {}
-        return render_template('ajustes_usuario.html', success='Contraseña actualizada correctamente', es_admin=es_admin, admin_data=admin_data)
-    except Exception as e:
-        es_admin = user and user.get('rol', 1) == 3
-        admin_data = _build_admin_data() if es_admin else {}
-        return render_template('ajustes_usuario.html', errors=[f'Error al actualizar la contraseña: {str(e)}'], es_admin=es_admin, admin_data=admin_data)
+        if user.get('password'):
+            if not comprobar_password(request.form.get('password_actual', ''), user['password']):
+                raise ValueError('La contraseña actual es incorrecta.')
+        elif (not user.get('google_sub') or
+              system_time.time() - session.get('authenticated_at', 0) > 600):
+            raise ValueError('Vuelve a iniciar sesión con Google antes de crear tu contraseña.')
+        password = validar_password(request.form.get('password_nueva', ''))
+        if password != request.form.get('password_nueva_confirmar', ''):
+            raise ValueError('Las contraseñas nuevas no coinciden.')
+        actualizar_password_usuario(user['id'], password)
+        # Rotar el token de sesión al cambiar credenciales.
+        iniciar_sesion_usuario(user)
+        flash('Contraseña guardada. Puedes acceder con tu email y contraseña.', 'success')
+    except ValueError as exc:
+        flash(str(exc), 'error')
+    except Exception:
+        app.logger.exception('Error al guardar la contraseña')
+        flash('No se ha podido guardar la contraseña.', 'error')
+    return redirect(url_for('ajustes_usuario'))
 
 
 # ------------------ PÁGINAS INFORMATIVAS ------------------

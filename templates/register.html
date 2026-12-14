@@ -1,178 +1,40 @@
 {% extends "base.html" %}
-{% block title %}MyPlanner - Registro{% endblock %}
+{% block title %}MyPlanner - Crear cuenta{% endblock %}
 {% block content %}
-<div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-50 via-pink-50 to-rose-50 py-12 px-4 sm:px-6 lg:px-8">
-    <div class="max-w-md w-full space-y-8">
-        <!-- Header -->
-        <div class="text-center">
-            <div class="flex justify-center mb-4">
-                <div class="bg-gradient-to-br from-purple-500 to-pink-600 rounded-full p-4 shadow-lg">
-                    <span class="material-symbols-outlined text-white text-5xl">person_add</span>
-                </div>
-            </div>
-            <h2 class="text-4xl font-extrabold text-gray-900 mb-2">
-                Crear cuenta nueva
-            </h2>
-            <p class="text-gray-600 text-sm">
-                Únete y comienza a organizar tu día a día
-            </p>
-        </div>
-
-        <!-- Errores -->
-        {% include '_errors.html' %}
-
-        <!-- Formulario -->
-        <div class="bg-white rounded-2xl shadow-2xl p-8 space-y-6">
-            <form method="POST" class="space-y-5">
-                <!-- Usuario -->
+<div class="form-page auth-layout">
+    <div class="auth-container">
+        <header class="auth-header">
+            <div class="auth-mark"><span class="material-symbols-outlined" aria-hidden="true">person_add</span></div>
+            <h1>Haz sitio para tus planes</h1>
+            <p>Crea tu cuenta con email o continúa con Google.</p>
+        </header>
+        <div class="auth-card">
+            {% include '_errors.html' %}
+            {% include '_google_button.html' %}
+            <div class="auth-divider"><span>o regístrate con email</span></div>
+            <form method="POST" class="account-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div>
-                    <label for="usuario" class="block text-sm font-medium text-gray-700 mb-2">
-                        Usuario
-                    </label>
-                    <div class="relative">
-                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                            <span class="material-symbols-outlined text-gray-400 text-xl">person</span>
-                        </span>
-                        <input 
-                            id="usuario"
-                            type="text" 
-                            name="usuario" 
-                            placeholder="Elige un nombre de usuario"
-                            class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition duration-200 text-gray-900 placeholder-gray-400"
-                            required
-                        >
-                    </div>
-                    <p class="text-xs text-gray-500 mt-1 ml-1">
-                        Entre 3 y 50 caracteres, solo letras y números
-                    </p>
+                    <label for="email">Email</label>
+                    <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="tu@email.com" value="{{ request.form.get('email', '') }}" required>
                 </div>
-
-                <!-- Contraseña -->
                 <div>
-                    <label for="password" class="block text-sm font-medium text-gray-700 mb-2">
-                        Contraseña
-                    </label>
-                    <div class="relative">
-                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                            <span class="material-symbols-outlined text-gray-400 text-xl">lock</span>
-                        </span>
-                        <input 
-                            id="password"
-                            type="password" 
-                            name="password" 
-                            placeholder="Crea una contraseña segura"
-                            class="block w-full pl-10 pr-10 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition duration-200 text-gray-900 placeholder-gray-400"
-                            required
-                        >
-                        <button 
-                            type="button"
-                            onclick="togglePassword('password', 'password-eye')"
-                            class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 transition focus:outline-none border-0 bg-transparent cursor-pointer"
-                            style="outline: none !important; box-shadow: none !important;"
-                        >
-                            <span id="password-eye" class="material-symbols-outlined text-xl">visibility</span>
-                        </button>
-                    </div>
-                    <div class="bg-blue-50 rounded-lg p-3 mt-2">
-                        <p class="text-xs text-blue-800 font-medium mb-1">Requisitos de contraseña:</p>
-                        <ul class="text-xs text-blue-700 space-y-1 ml-2">
-                            <li class="flex items-start">
-                                <span class="material-symbols-outlined text-xs mr-1 mt-0.5">check_circle</span>
-                                Mínimo 8 caracteres
-                            </li>
-                            <li class="flex items-start">
-                                <span class="material-symbols-outlined text-xs mr-1 mt-0.5">check_circle</span>
-                                Al menos 1 letra mayúscula
-                            </li>
-                            <li class="flex items-start">
-                                <span class="material-symbols-outlined text-xs mr-1 mt-0.5">check_circle</span>
-                                Al menos 1 letra minúscula
-                            </li>
-                            <li class="flex items-start">
-                                <span class="material-symbols-outlined text-xs mr-1 mt-0.5">check_circle</span>
-                                Al menos 1 número
-                            </li>
-                        </ul>
-                    </div>
+                    <label for="nombre">Cómo quieres que te llamemos</label>
+                    <input id="nombre" name="nombre" type="text" autocomplete="name" minlength="2" maxlength="80" placeholder="Tu nombre" value="{{ request.form.get('nombre', '') }}" required>
                 </div>
-
-                <!-- Confirmar contraseña -->
                 <div>
-                    <label for="confirm" class="block text-sm font-medium text-gray-700 mb-2">
-                        Confirmar contraseña
-                    </label>
-                    <div class="relative">
-                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                            <span class="material-symbols-outlined text-gray-400 text-xl">lock_reset</span>
-                        </span>
-                        <input 
-                            id="confirm"
-                            type="password" 
-                            name="confirm" 
-                            placeholder="Repite tu contraseña"
-                            class="block w-full pl-10 pr-10 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition duration-200 text-gray-900 placeholder-gray-400"
-                            required
-                        >
-                        <button 
-                            type="button"
-                            onclick="togglePassword('confirm', 'confirm-eye')"
-                            class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 transition focus:outline-none border-0 bg-transparent cursor-pointer"
-                            style="outline: none !important; box-shadow: none !important;"
-                        >
-                            <span id="confirm-eye" class="material-symbols-outlined text-xl">visibility</span>
-                        </button>
-                    </div>
+                    <label for="password">Contraseña</label>
+                    <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="password-help" required>
+                    <p id="password-help" class="auth-hint">Al menos 8 caracteres, una mayúscula, una minúscula y un número. Se permiten espacios y símbolos.</p>
                 </div>
-
-                <!-- Botón submit -->
-                <button 
-                    type="submit"
-                    class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-pink-600 text-white py-3 px-4 rounded-lg font-semibold shadow-lg hover:from-purple-600 hover:to-pink-700 transform hover:scale-[1.02] transition duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500"
-                >
-                    <span class="material-symbols-outlined text-xl">how_to_reg</span>
-                    <span>Crear mi cuenta</span>
-                </button>
+                <div>
+                    <label for="confirm">Repetir contraseña</label>
+                    <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required>
+                </div>
+                <button type="submit" class="account-primary">Crear cuenta<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
             </form>
-
-            <!-- Divider -->
-            <div class="relative">
-                <div class="absolute inset-0 flex items-center">
-                    <div class="w-full border-t border-gray-300"></div>
-                </div>
-                <div class="relative flex justify-center text-sm">
-                    <span class="px-2 bg-white text-gray-500">¿Ya tienes cuenta?</span>
-                </div>
-            </div>
-
-            <!-- Link a login -->
-            <a 
-                href="{{ url_for('login') }}"
-                class="w-full flex items-center justify-center gap-2 bg-white border-2 border-gray-300 text-gray-700 py-3 px-4 rounded-lg font-semibold hover:bg-gray-50 hover:border-gray-400 transform hover:scale-[1.02] transition duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
-            >
-                <span class="material-symbols-outlined text-xl">login</span>
-                <span>Iniciar sesión</span>
-            </a>
+            <p class="auth-switch">¿Ya tienes cuenta? <a href="{{ url_for('login') }}">Iniciar sesión</a></p>
         </div>
-
-        <!-- Footer -->
-        <p class="text-center text-gray-500 text-xs">
-            © 2025 My Planner. Todos los derechos reservados.
-        </p>
     </div>
 </div>
-
-<script>
-function togglePassword(inputId, eyeId) {
-    const input = document.getElementById(inputId);
-    const eye = document.getElementById(eyeId);
-    
-    if (input.type === 'password') {
-        input.type = 'text';
-        eye.textContent = 'visibility_off';
-    } else {
-        input.type = 'password';
-        eye.textContent = 'visibility';
-    }
-}
-</script>
 {% endblock %}
