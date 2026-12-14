@@ -1,0 +1,19 @@
+<section class="surface-card account-section" id="category-settings">
+  <h3 class="account-section-title"><span class="material-symbols-outlined" aria-hidden="true">palette</span>Tus categorías</h3>
+  <p class="auth-hint mb-3">Tus categorías y colores solo se aplican a tus eventos. Al borrar una categoría, sus eventos vuelven a «Sin especificar».</p>
+  <datalist id="category-colors"><option>#5497f0</option><option>#4f46e5</option><option>#16a34a</option><option>#e11d48</option><option>#f59e0b</option><option>#9333ea</option><option>#0891b2</option><option>#475569</option></datalist>
+  {% for category in planner_categories %}
+  <form method="POST" action="{{ url_for('features.category_edit', item_id=category.id) }}" class="category-settings-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input aria-label="Nombre de la categoría {{ category.nombre }}" name="nombre" value="{{ category.nombre }}" maxlength="50" minlength="2" {% if category.es_default %}readonly{% endif %} required>
+    <input aria-label="Color de {{ category.nombre }}" name="color" type="color" value="{{ category.color }}" list="category-colors" required>
+    <button type="submit" class="text-link">Guardar</button>
+    {% if not category.es_default %}<button type="submit" name="action" value="delete" class="text-danger" aria-label="Eliminar categoría {{ category.nombre }}">Eliminar</button>{% endif %}
+  </form>{% endfor %}
+  <form method="POST" action="{{ url_for('features.category_create') }}" class="category-settings-row mt-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input aria-label="Nombre de nueva categoría" name="nombre" placeholder="Nueva categoría" maxlength="50" minlength="2" required>
+    <input aria-label="Color de nueva categoría" name="color" type="color" value="#5497f0" list="category-colors" required>
+    <button type="submit" class="text-link">Crear</button>
+  </form>
+</section>

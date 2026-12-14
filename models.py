@@ -4,7 +4,7 @@ Este módulo contiene las clases que representan los datos
 de eventos y tareas de forma más organizada.
 """
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 
 class Evento:
@@ -14,6 +14,10 @@ class Evento:
         # IDs
         self.id = data.get('id')
         # Campos básicos
+        self.todo_el_dia = bool(data.get('todo_el_dia', False))
+        self.categoria_id = data.get('categoria_id')
+        self.categoria_nombre = data.get('categoria_nombre', 'Sin especificar')
+        self.categoria_color = data.get('categoria_color') or '#5497f0'
         self.nombre = data.get('nombre', '')
         self.descripcion = data.get('descripcion', '')
         # Fechas y horas
@@ -31,6 +35,10 @@ class Evento:
         return {
             'id': self.id,
             'nombre': self.nombre,
+            'todo_el_dia': self.todo_el_dia,
+            'categoria_id': self.categoria_id,
+            'categoria_nombre': self.categoria_nombre,
+            'categoria_color': self.categoria_color,
             'descripcion': self.descripcion,
             'fecha_evento': str(self.fecha_evento) if self.fecha_evento else '',
             'hora_evento': self._normalizar_hora(self.hora_evento),
@@ -64,9 +72,14 @@ class Evento:
         return {
             'id': self.id,
             'title': self.nombre,
-            'start': f"{self.fecha_evento}T{hora_inicio}",
-            'end': f"{fecha_fin}T{hora_fin}",
+            'backgroundColor': self.categoria_color,
+            'borderColor': self.categoria_color,
+            'textColor': '#ffffff' if sum(int(self.categoria_color[i:i+2],16)*w for i,w in [(1,.299),(3,.587),(5,.114)]) < 155 else '#172033',
+            'allDay': self.todo_el_dia,
+            'start': str(self.fecha_evento) if self.todo_el_dia else f"{self.fecha_evento}T{hora_inicio}",
+            'end': (datetime.strptime(str(fecha_fin), '%Y-%m-%d') + timedelta(days=1)).date().isoformat() if self.todo_el_dia else f"{fecha_fin}T{hora_fin}",
             'extendedProps': {
+                'todo_el_dia': self.todo_el_dia,
                 'descripcion': self.descripcion or '',
                 'fecha_evento': str(self.fecha_evento) if self.fecha_evento else '',
                 'fecha_fin': str(fecha_fin) if fecha_fin else '',

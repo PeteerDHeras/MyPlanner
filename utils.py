@@ -391,3 +391,24 @@ def limpiar_valor_opcional(valor):
     if valor in ('', 'null', None):
         return None
     return valor
+
+
+def validar_rango_evento(fecha_inicio, hora_inicio, fecha_fin=None, hora_fin=None):
+    """El final opcional se compara con el inicio como fecha/hora completa."""
+    if not validar_fecha_formato(str(fecha_inicio)):
+        return False
+    if fecha_fin and not validar_fecha_formato(str(fecha_fin)):
+        return False
+    if not validar_hora_formato((hora_inicio or '00:00')[:5]):
+        return False
+    if hora_fin and not validar_hora_formato(hora_fin[:5]):
+        return False
+    if not fecha_fin and not hora_fin:
+        return True
+    start = datetime.fromisoformat(str(fecha_inicio) + 'T' + (hora_inicio or '00:00')[:5])
+    end = datetime.fromisoformat(str(fecha_fin or fecha_inicio) + 'T' + (hora_fin or hora_inicio or '00:00')[:5])
+    return end > start
+
+
+def es_todo_el_dia(value):
+    return value is True or str(value).lower() in ('on', 'true', '1')

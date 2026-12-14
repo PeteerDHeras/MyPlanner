@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}MyPlanner - Categorías{% endblock %}
+{% block content %}
+<div class="categories-page">
+  <header class="page-header"><div><p class="page-eyebrow">A TU MANERA</p><h1 class="page-title">Categorías</h1><p class="page-description">Organiza tus eventos con tus propios nombres y colores.</p></div>
+    <a class="text-link" href="{{ url_for('dashboard', _anchor='calendar') }}">Volver al calendario</a>
+  </header>
+  {% include '_category_settings.html' %}
+</div>
+{% endblock %}

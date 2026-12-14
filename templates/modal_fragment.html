@@ -44,6 +44,8 @@
           />
         </div>
 
+        {% if tipo == 'evento' %}{% include '_category_select.html' %}{% endif %}
+
         <!-- Descripción -->
         <div>
           <label class="block text-sm font-semibold text-gray-700 mb-2">
@@ -56,6 +58,8 @@
             rows="3"
           >{{ item.descripcion or '' }}</textarea>
         </div>
+
+        {% if tipo == 'evento' %}{% include '_event_all_day.html' %}{% endif %}
 
         <!-- Fechas y horas en grid -->
         <div class="bg-gray-50 rounded-lg p-4 space-y-4">
