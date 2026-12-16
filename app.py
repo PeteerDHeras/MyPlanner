@@ -4,7 +4,7 @@ from datetime import datetime, time, timedelta
 import secrets
 import feature_store
 import time as system_time
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify, flash, get_flashed_messages, g
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify, flash, get_flashed_messages, g, abort
 from functools import wraps
 from db import *  # funciones de acceso a datos: obtener_eventos, crear_tarea, etc.
 from models import Evento, Tarea
@@ -129,7 +129,9 @@ def login_required(f):
     """Exige una sesión vigente y una cuenta que siga existiendo en la BD."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        usuario = session.get('usuario')
+        viewing = session.get('view_as_admin')
+        g.was_view_as = bool(viewing)
+        usuario = viewing['usuario'] if viewing else session.get('usuario')
         token = session.get('session_token')
         if not usuario or not token:
             session.clear()
@@ -165,19 +167,87 @@ def login_required(f):
             return redirect(url_for('login'))
         
         user = obtener_usuario_por_nombre(usuario)
-        if not user or user['id'] != session.get('user_id'):
+        expected_id = viewing['id'] if viewing else session.get('user_id')
+        if not user or user['id'] != expected_id or (viewing and user['rol'] != 3):
             ACTIVE_USER_SESSIONS.pop(usuario, None)
             session.clear()
             flash('La cuenta ya no está disponible. Inicia sesión de nuevo.', 'error')
             return redirect(url_for('login'))
+        g.authenticated_user = user
+        if viewing and request.endpoint != 'stop_view_as':
+            target = feature_store.query('SELECT usuario FROM usuario WHERE id = %s', (session.get('user_id'),))
+            target = obtener_usuario_por_nombre(target['usuario']) if target else None
+            if not target:
+                session.pop('view_as_admin', None)
+                set_session_identity(user)
+                flash('El usuario ya no está disponible. Has vuelto a tu cuenta.', 'error')
+                return redirect(url_for('ajustes_usuario'))
+            user = target
         g.current_user = user
-        session['nombre'] = user['nombre']
-        session['email'] = user['email']
-        session['user_rol'] = user['rol']
+        if not (viewing and request.endpoint == 'stop_view_as'):
+            set_session_identity(user)
         # Actualizar last_active
         data['last_active'] = now
         return f(*args, **kwargs)
     return decorated_function
+
+
+def set_session_identity(user):
+    session.update(usuario=user['usuario'], user_id=user['id'], nombre=user['nombre'],
+                   email=user['email'], user_rol=user['rol'])
+
+
+@app.before_request
+def protect_view_as():
+    """La consulta usa los permisos del usuario, conservando la sesión del admin."""
+    if not session.get('view_as_admin'):
+        return
+    if request.endpoint in ('google_login', 'google_callback'):
+        return redirect(url_for('dashboard'))
+    if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.endpoint != 'stop_view_as':
+        message = 'Estás viendo como otro usuario en modo de solo consulta. Vuelve a tu cuenta para realizar cambios.'
+        if request.is_json or request.accept_mimetypes.best == 'application/json':
+            return jsonify(error=message), 403
+        flash(message, 'error')
+        return redirect(url_for('dashboard'))
+
+
+@app.after_request
+def private_view_as_response(response):
+    if session.get('view_as_admin') or getattr(g, 'was_view_as', False):
+        response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.route('/admin/ver-como/<int:user_id>', methods=['POST'])
+@login_required
+@csrf_protected
+def start_view_as(user_id):
+    actor = g.current_user
+    if actor['rol'] != 3:
+        abort(403)
+    target = feature_store.query('SELECT usuario FROM usuario WHERE id = %s', (user_id,))
+    if not target:
+        abort(404)
+    target = obtener_usuario_por_nombre(target['usuario'])
+    if target['id'] == actor['id']:
+        return redirect(url_for('dashboard'))
+    session['view_as_admin'] = {'id': actor['id'], 'usuario': actor['usuario']}
+    set_session_identity(target)
+    session.pop('_account_csrf', None)
+    app.logger.info('Vista de usuario iniciada: admin_id=%s usuario_id=%s', actor['id'], target['id'])
+    return redirect(url_for('dashboard'))
+
+
+@app.route('/admin/volver-a-mi-cuenta', methods=['POST'])
+@login_required
+@csrf_protected
+def stop_view_as():
+    if session.pop('view_as_admin', None):
+        set_session_identity(g.authenticated_user)
+        session.pop('_account_csrf', None)
+        app.logger.info('Vista de usuario finalizada: admin_id=%s', g.authenticated_user['id'])
+    return redirect(url_for('ajustes_usuario'))
 
 
 # ------------------ RUTAS PÚBLICAS BÁSICAS ------------------
@@ -203,7 +273,7 @@ def iniciar_sesion_usuario(user):
 @app.route('/login', methods=['GET', 'POST'])
 @csrf_protected
 def login():
-    usuario = session.get('usuario')
+    usuario = session.get('view_as_admin', {}).get('usuario', session.get('usuario'))
     active = ACTIVE_USER_SESSIONS.get(usuario)
     if active and active.get('token') == session.get('session_token'):
         return redirect(url_for('dashboard'))
@@ -311,7 +381,7 @@ def google_callback():
 @app.route('/logout')
 def logout():
     """Cierra la sesión del usuario."""
-    usuario = session.get('usuario')
+    usuario = session.get('view_as_admin', {}).get('usuario', session.get('usuario'))
     if usuario:
         if usuario in ACTIVE_USER_SESSIONS:
             ACTIVE_USER_SESSIONS.pop(usuario, None)

@@ -293,15 +293,15 @@ document.addEventListener('DOMContentLoaded', function () {
       center: 'title',
       right: 'dayGridMonth,timeGridWeek,timeGridDay'
     },
-    height: Math.max(480, Math.min(660, window.innerHeight - 250)),
+    height: window.plannerCalendarHeight(window.innerHeight),
     buttonText: { today: 'Hoy', month: 'Mes', week: 'Semana', day: 'Día' },
     allDayText: 'Todo el día',
     noEventsText: 'No hay eventos',
     windowResize: function() {
-      calendar.setOption('height', Math.max(480, Math.min(660, window.innerHeight - 250)));
+      calendar.setOption('height', window.plannerCalendarHeight(window.innerHeight));
     },
-    editable: true,          // permite drag & drop
-    selectable: true,
+    editable: !window.plannerIsReadOnly(),
+    selectable: !window.plannerIsReadOnly(),
     // Rango de horas visible en vistas semana/día
     slotMinTime: '06:00:00',      // empezar a las 06:00
     slotMaxTime: '24:00:00',      // mostrar hasta medianoche (FullCalendar corta slots vacíos al final)
@@ -315,6 +315,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Crear nuevo evento al hacer click en un día vacío -> modal rápido
     dateClick: function(info) {
+      if (window.plannerIsReadOnly()) return;
       // info.date contiene el objeto Date completo con fecha y hora
       abrirModalCreacionRapida(info.date, info.allDay);
     },
@@ -361,6 +362,15 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
+  const scaleControl = document.getElementById('calendar-scale');
+  calendarEl.style.zoom = window.plannerCalendarScale() / 100;
+  if (scaleControl) {
+    scaleControl.value = String(window.plannerCalendarScale());
+    scaleControl.addEventListener('change', () => {
+      calendarEl.style.zoom = window.plannerSaveCalendarScale(scaleControl.value) / 100;
+      calendar.updateSize();
+    });
+  }
   calendar.render();
   // Exponer para otros handlers (edición) y refetch
   window.calendar = calendar;
@@ -870,6 +880,24 @@ document.addEventListener('click', function (e) {
       const form = overlay.querySelector('#modal-form');
       window.plannerSetupAllDay(form);
       window.plannerSetupCategoryPickers(form);
+      window.plannerApplyReadOnly(overlay);
+      if (window.plannerIsReadOnly()) {
+        [saveBtn, deleteBtn, editBtn].forEach(button => { if (button) button.style.display = 'none'; });
+      }
+      document.body.classList.add('item-modal-open');
+      const previousFocus = document.activeElement;
+      closeBtn?.focus();
+      function modalKeydown(event) {
+        if (document.querySelector('.category-dialog[open]')) return;
+        if (event.key === 'Escape') { event.preventDefault(); closeModal(); }
+        if (event.key === 'Tab') {
+          const focusable = Array.from(overlay.querySelectorAll('button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled):not([hidden]), textarea:not(:disabled), a[href]')).filter(el => el.getClientRects().length);
+          const first = focusable[0], last = focusable[focusable.length - 1];
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+        }
+      }
+      overlay.addEventListener('keydown', modalKeydown);
 
       // Guardar valores originales del formulario para restaurar en caso de cancelar
       const originalValues = {};
@@ -882,6 +910,8 @@ document.addEventListener('click', function (e) {
       function closeModal() {
         // Eliminar el wrapper (que contiene el overlay y todo el modal)
         wrapper.remove();
+        document.body.classList.remove('item-modal-open');
+        if (previousFocus?.isConnected) previousFocus.focus();
       }
 
       // Event listeners para cerrar el modal

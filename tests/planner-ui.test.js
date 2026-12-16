@@ -8,6 +8,14 @@ const localStorage = { getItem: key => saved.get(key), setItem: (key,value) => s
 vm.runInNewContext(fs.readFileSync('static/js/planner-ui.js','utf8'), {window,document,localStorage});
 window.plannerSaveCalendar('dayGridMonth','2099-01-01');
 assert.equal(window.plannerCalendarState().view,'dayGridMonth');
+assert.equal(window.plannerSaveCalendarScale(125),125);
+window.plannerSaveCalendar('timeGridWeek','2099-01-02');
+assert.equal(window.plannerCalendarScale(),125);
+assert.equal(window.plannerCalendarState().view,'timeGridWeek');
+assert.equal(window.plannerSaveCalendarScale(999),100);
+assert.equal(window.plannerCalendarHeight(600),444);
+assert.equal(window.plannerCalendarHeight(1600),1184);
+window.plannerSaveCalendar('dayGridMonth','2099-01-01');
 document.body.dataset.userId = '2';
 assert.equal(window.plannerCalendarState().view,undefined);
 document.body.dataset.userId = '1';

@@ -1,5 +1,23 @@
 # Pendientes
 
+- [x] Añadir «Finanzas» con el indicador «Próximamente» en el panel lateral.
+  - Mostrarlo en gris, deshabilitado y sin navegación ni selección, para anunciar la futura sección de ingresos y gastos.
+  - El alcance de esta mejora es solo la entrada visual; la funcionalidad de finanzas queda para más adelante.
+
+- [x] Corregir el popup de consulta y edición de eventos del calendario en pantallas estrechas y verticales con menú de escritorio.
+  - Parte del popup queda oculta detrás del panel lateral; debe mostrarse completo por encima del panel y ajustarse al ancho y alto disponibles, con desplazamiento interno si hace falta.
+  - Comprobar título, campos, botón de cierre y acciones Guardar/Cancelar/Eliminar en esa resolución.
+  - El fallo reportado afecta al popup de revisar o editar un evento existente; el de «Nuevo evento rápido» se muestra correctamente en las capturas.
+
+- [x] Adaptar el tamaño del calendario a la resolución y al espacio disponible, permitiendo hacerlo más grande o más pequeño.
+  - Añadir un control manual de escala por porcentaje (por ejemplo, 75 %, 100 % y 125 %) para ver el calendario más grande o más pequeño según se necesite.
+  - Selector de 75 % a 150 %, recordado por cuenta y navegador; altura ajustada a la pantalla y desplazamiento horizontal cuando se necesita.
+
+- [x] Permitir al administrador ver la aplicación como otro usuario (suplantación de usuario).
+  - Mostrar los datos y permisos del usuario seleccionado para comprobar exactamente lo que ve.
+  - Indicar claramente cuándo está activa esta vista y permitir volver a la sesión del administrador.
+  - Disponible en Ajustes → Panel de administración → Usuarios → «Ver como usuario», en modo de solo consulta, sin interrumpir la sesión del usuario.
+
 - [x] Añadir categorías de eventos propias de cada usuario.
   - Permitir crear y gestionar categorías con un nombre y un color, independientes de las de otros usuarios.
   - Ofrecer una paleta de colores principales y permitir elegir un color personalizado.
