@@ -157,6 +157,9 @@
 			</div>
 		</div>
 
+        {% if finance_summary %}
+            {% include '_dashboard_finance.html' %}
+        {% endif %}
 		<!-- Calendario - Ocupa todo el ancho -->
 		<div class="w-full mt-1">
 			<div class="surface-card calendar-card flex flex-col items-start gap-4">

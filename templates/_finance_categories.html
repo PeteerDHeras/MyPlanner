@@ -1,0 +1,22 @@
+<p class="auth-hint">Archivar una categoría conserva sus movimientos y presupuestos. Puedes restaurarla cuando quieras.</p>
+{% for kind, title in [('expense','Gastos'),('income','Ingresos')] %}
+<h3 class="finance-subtitle">{{ title }}</h3>
+{% for category in finance_categories if category.tipo == kind %}
+<form method="POST" action="{{ url_for('finance.action',action='category',item_id=category.id) }}" class="finance-category-row">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tipo" value="{{ category.tipo }}">
+  <input name="nombre" aria-label="Nombre de categoría {{ category.nombre }}" value="{{ category.nombre }}" minlength="2" maxlength="50" required>
+  <input name="color" type="color" aria-label="Color de categoría {{ category.nombre }}" value="{{ category.color }}" required>
+  <button type="submit" class="text-link">Guardar</button>
+  <button type="submit" name="category_action" value="{{ 'restore_category' if category.archivada else 'archive_category' }}" data-category-id="{{ category.id }}" class="text-link">{{ 'Restaurar' if category.archivada else 'Archivar' }}</button>
+  {% if category.archivada %}<small>Archivada</small>{% endif %}
+</form>
+{% endfor %}
+{% endfor %}
+<h3 class="finance-subtitle">Nueva categoría</h3>
+<form method="POST" action="{{ url_for('finance.action',action='category') }}" class="finance-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Tipo<select name="tipo"><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>
+  <label>Nombre<input name="nombre" minlength="2" maxlength="50" required></label>
+  <label>Color<input name="color" type="color" value="#4f46e5" required></label>
+  <button type="submit" class="account-primary">Crear categoría</button>
+</form>

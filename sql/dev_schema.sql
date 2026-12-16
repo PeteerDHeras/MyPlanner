@@ -14,7 +14,21 @@ CREATE TABLE IF NOT EXISTS eventos (
  id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, descripcion TEXT,
  fecha_evento DATE NOT NULL, hora_evento TEXT, creador_evento INTEGER NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
  fecha_fin DATE, hora_fin TEXT, fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ categoria_id INTEGER, todo_el_dia INTEGER NOT NULL DEFAULT 0,
+ serie_id INTEGER, fecha_serie DATE, UNIQUE(serie_id, fecha_serie)
+);
+
+CREATE TABLE IF NOT EXISTS series_eventos (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ usuario_id INTEGER NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+ nombre TEXT NOT NULL, descripcion TEXT, fecha_inicio DATE NOT NULL,
+ dias_semana TEXT NOT NULL, repetir_hasta DATE,
+ hora_evento TEXT NOT NULL, hora_fin TEXT, duracion_dias INTEGER NOT NULL DEFAULT 0,
  categoria_id INTEGER, todo_el_dia INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS series_omisiones (
+ serie_id INTEGER NOT NULL REFERENCES series_eventos(id) ON DELETE CASCADE,
+ fecha DATE NOT NULL, PRIMARY KEY (serie_id, fecha)
 );
 CREATE TABLE IF NOT EXISTS tareas (
  id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, descripcion TEXT,

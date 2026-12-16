@@ -51,7 +51,7 @@
   }
 
   window.plannerSetupCategoryPickers = function(root = document) {
-    root.querySelectorAll('select[name="categoria_id"]').forEach(select => {
+    root.querySelectorAll('select[name="categoria_id"], select[data-color-picker]').forEach(select => {
       if (select._categoryPicker) { drawPicker(select); return; }
       const wrapper = document.createElement('div');
       wrapper.className = 'category-picker';

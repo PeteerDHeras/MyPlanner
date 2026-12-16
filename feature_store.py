@@ -73,6 +73,10 @@ def delete_category(user_id, item_id):
         if not row or row['es_default']:
             raise ValueError('No puedes eliminar esta categoría.')
         cursor.execute('UPDATE eventos SET categoria_id = NULL WHERE categoria_id = %s AND creador_evento = %s', (item_id, user_id))
+        cursor.execute('UPDATE series_eventos SET categoria_id = NULL WHERE categoria_id = %s AND usuario_id = %s', (item_id, user_id))
+        from finance_store import enabled as finance_enabled
+        if finance_enabled():
+            cursor.execute('UPDATE finance_profiles SET gasto_categoria_id = NULL WHERE gasto_categoria_id = %s AND usuario_id = %s', (item_id, user_id))
         cursor.execute('DELETE FROM categorias_evento WHERE id = %s AND usuario_id = %s', (item_id, user_id))
         conn.commit()
         db.invalidate_cache('obtener_eventos')

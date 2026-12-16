@@ -3,6 +3,8 @@
 from datetime import datetime, time, timedelta
 import secrets
 import feature_store
+import recurrence
+import finance_store
 import time as system_time
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, flash, get_flashed_messages, g, abort
 from functools import wraps
@@ -28,6 +30,8 @@ load_dotenv()
 app = Flask(__name__)
 if os.getenv('FLASK_ENV') == 'production' and not os.getenv('SECRET_KEY'):
     raise RuntimeError('Configura SECRET_KEY antes de arrancar en producción.')
+if os.getenv('FLASK_ENV') == 'production' and os.getenv('MYPLANNER_DEV') == '1':
+    raise RuntimeError('Producción debe usar TiDB: desactiva MYPLANNER_DEV antes de arrancar.')
 app.secret_key = os.getenv('SECRET_KEY') or secrets.token_hex(32)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
@@ -486,6 +490,7 @@ def dashboard():
         completadas_semana=completadas_semana,
         total_semana=total_semana,
         eventos_manana=eventos_manana,
+        finance_summary=finance_store.dashboard_summary(usuario_id) if finance_store.enabled() else None,
     )
 
 
@@ -556,7 +561,12 @@ def crear_evento_view():
                 hora_fin=hora_fin,
                 descripcion=descripcion or None,
                 categoria_id=feature_store.category_id(request.form.get("categoria_id"), creador_id),
-                todo_el_dia=todo_el_dia
+                todo_el_dia=todo_el_dia,
+                repeticion=({
+                    'frecuencia': 'semanal',
+                    'dias': [int(day) if day.isdigit() else -1 for day in request.form.getlist('repetir_dias')],
+                    'hasta': request.form.get('repetir_hasta') or None
+                } if request.form.get('repetir_semanal') else None)
             )
             return redirect(url_for('dashboard', _anchor='calendar'))
         except ValueError as e:
@@ -586,7 +596,8 @@ def ver_evento_view(id):
     evento = Evento(evento_data)
     evento_display = evento.to_dict()
 
-    return render_template('modal_fragment.html', item=evento_display, tipo='evento')
+    finance_due = feature_store.query('SELECT id FROM finance_dues WHERE evento_id = %s', (id,)) if finance_store.enabled() else None
+    return render_template('modal_fragment.html', item=evento_display, tipo='evento', finance_due=finance_due)
 
 
 # Eliminar evento
@@ -604,7 +615,10 @@ def eliminar_evento_view(id):
     if not es_admin and evento.get('creador_evento') != usuario_id:
         return "No tienes permiso para eliminar este evento", 403
     # from db import registrar_auditoria  # DESHABILITADO - tabla no existe
-    eliminar_evento(id)
+    try:
+        eliminar_evento(id, request.form.get('scope', 'one'))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
     # registrar_auditoria(usuario_actual, 'eliminar', 'evento', id)  # DESHABILITADO
     return redirect(url_for('dashboard', _anchor='calendar'))
 
@@ -756,6 +770,12 @@ def api_eventos():
     start_date = extraer_fecha(start_param)
     end_date = extraer_fecha(end_param)
 
+    if start_date and end_date:
+        try:
+            recurrence.ensure_occurrences(usuario_id, start_date, end_date)
+            finance_store.ensure_calendar(usuario_id, start_date, end_date)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
     eventos_data = obtener_eventos(usuario_id)
     tareas_data = obtener_tareas(usuario_id)
 
@@ -933,7 +953,8 @@ def actualizar_evento_api(evento_id):
             hora_fin,
             descripcion or None,
             feature_store.category_id(data.get("categoria_id", evento.get("categoria_id")), evento["creador_evento"]),
-            todo_el_dia
+            todo_el_dia,
+            scope=data.get('scope', 'one')
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -1018,7 +1039,8 @@ def crear_evento_api():
             hora_fin=hora_fin,  # Ya está en formato HH:MM
             descripcion=descripcion or None,
             categoria_id=feature_store.category_id(data.get("categoria_id"), creador_id),
-            todo_el_dia=todo_el_dia
+            todo_el_dia=todo_el_dia,
+            repeticion=data.get('repeticion')
         )
     except ValueError as e:
         print(f"[DEBUG] ValueError creando evento: {e}")
@@ -1407,6 +1429,8 @@ def contacto():
 
 from planner_features import register_features
 register_features(app, login_required)
+from finance import register_finance
+register_finance(app, login_required)
 
 
 if __name__ == '__main__':

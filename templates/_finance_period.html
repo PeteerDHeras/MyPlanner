@@ -1,0 +1,31 @@
+{% if active_tab in ('resumen','movimientos','suscripciones') %}
+<section class="surface-card finance-period" aria-label="Periodo de consulta">
+  <form method="GET" id="finance-period-form">
+    <input type="hidden" name="pestana" value="{{ active_tab }}">
+    <input type="hidden" name="presupuesto_mes" value="{{ month }}">
+    <label>Periodo<select name="periodo" id="finance-period-kind">
+      {% for value,label in [('mes','Mes'),('trimestre','Trimestre'),('ano','Año'),('ultimos90','Últimos 90 días'),('personalizado','Rango personalizado')] %}
+      <option value="{{ value }}" {% if period.kind == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select></label>
+    <label data-period-for="mes">Mes<input name="mes" type="month" min="1900-01" max="9998-12" value="{{ period.month }}"></label>
+    <label data-period-for="ano trimestre">Año<input name="anio" type="number" min="1900" max="9998" step="1" value="{{ period.year }}"></label>
+    <label data-period-for="trimestre">Trimestre<select name="trimestre">{% for q in range(1,5) %}<option value="{{ q }}" {% if period.quarter == q %}selected{% endif %}>{{ q }}.º trimestre</option>{% endfor %}</select></label>
+    <label data-period-for="personalizado">Desde<input name="desde" type="date" min="1900-01-01" max="9998-12-31" value="{{ period.since }}"></label>
+    <label data-period-for="personalizado">Hasta<input name="hasta" type="date" min="1900-01-01" max="9998-12-31" value="{{ period.until }}"></label>
+    <button class="account-primary" type="submit">Aplicar</button>
+  </form>
+  <p>{{ period.label }}{% if period.kind != 'personalizado' %} <span>· {{ period.start.strftime('%d/%m/%Y') }} – {{ period.last_label }}</span>{% endif %}</p>
+  <small>El periodo filtra movimientos, gráficos y vencimientos. El saldo y los ahorros muestran tu situación actual.</small>
+</section>
+{% elif active_tab == 'presupuestos' %}
+<section class="surface-card finance-period" aria-label="Mes de los presupuestos">
+  <form method="GET">
+    <input type="hidden" name="pestana" value="presupuestos">
+    {% for key,value in period.query.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <label>Mes del presupuesto<input type="month" name="presupuesto_mes" value="{{ month }}" min="1900-01" max="9998-12" required></label>
+    <button class="account-primary" type="submit">Aplicar</button>
+  </form>
+  <small>Los límites y gastos de cada presupuesto se calculan por mes.</small>
+</section>
+{% endif %}

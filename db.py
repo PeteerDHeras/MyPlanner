@@ -82,10 +82,7 @@ def get_connection():
         if db_host.endswith('tidbcloud.com'):
             connection_config.update({
                 'ssl_disabled': False,
-                'ssl_ca': os.getenv(
-                    'DB_SSL_CA',
-                    '/etc/ssl/certs/ca-certificates.crt'
-                ),
+                'ssl_ca': os.getenv('DB_SSL_CA') or '/etc/ssl/certs/ca-certificates.crt',
                 'ssl_verify_cert': True,
                 'ssl_verify_identity': True
             })
@@ -274,7 +271,7 @@ def actualizar_password_usuario(usuario_id, password):
 #--------------------- FUNCIONES PARA GESTIONAR EVENTOS ------------------------------
 
 # CREAR EVENTO
-def crear_evento(nombre, fecha_evento, hora_evento, creador_id, fecha_fin=None, hora_fin=None, descripcion=None, categoria_id=None, todo_el_dia=False):
+def crear_evento(nombre, fecha_evento, hora_evento, creador_id, fecha_fin=None, hora_fin=None, descripcion=None, categoria_id=None, todo_el_dia=False, repeticion=None):
     if todo_el_dia:
         hora_evento, hora_fin = '00:00', '23:59'
         fecha_fin = fecha_fin or fecha_evento
@@ -306,6 +303,12 @@ def crear_evento(nombre, fecha_evento, hora_evento, creador_id, fecha_fin=None, 
     if not validar_rango_evento(fecha_evento, hora_evento, fecha_fin, hora_fin):
         raise ValueError('El final debe ser posterior al inicio del evento.')
 
+    if repeticion is not None:
+        from recurrence import create_series
+        return create_series(creador_id, dict(nombre=nombre, descripcion=descripcion,
+            fecha_evento=fecha_evento, hora_evento=hora_evento, fecha_fin=fecha_fin,
+            hora_fin=hora_fin, categoria_id=categoria_id, todo_el_dia=todo_el_dia), repeticion)
+
     conn = get_connection()
     try:
         cursor = conn.cursor()
@@ -326,7 +329,7 @@ def crear_evento(nombre, fecha_evento, hora_evento, creador_id, fecha_fin=None, 
         conn.close()
 
 # MODIFICAR EVENTO
-def modificar_evento(evento_id, nombre, fecha_evento, hora_evento, fecha_fin=None, hora_fin=None, descripcion=None, categoria_id=None, todo_el_dia=False):
+def modificar_evento(evento_id, nombre, fecha_evento, hora_evento, fecha_fin=None, hora_fin=None, descripcion=None, categoria_id=None, todo_el_dia=False, scope='one'):
     if todo_el_dia:
         hora_evento, hora_fin = '00:00', '23:59'
         fecha_fin = fecha_fin or fecha_evento
@@ -358,6 +361,11 @@ def modificar_evento(evento_id, nombre, fecha_evento, hora_evento, fecha_fin=Non
     if not validar_rango_evento(fecha_evento, hora_evento, fecha_fin, hora_fin):
         raise ValueError('El final debe ser posterior al inicio del evento.')
 
+    from recurrence import checked_scope, update_future
+    if checked_scope(scope) == 'future':
+        return update_future(evento_id, dict(nombre=nombre, descripcion=descripcion,
+            fecha_evento=fecha_evento, hora_evento=hora_evento, fecha_fin=fecha_fin,
+            hora_fin=hora_fin, categoria_id=categoria_id, todo_el_dia=todo_el_dia))
     conn = get_connection()
     try:
         cursor = conn.cursor()
@@ -378,29 +386,23 @@ def modificar_evento(evento_id, nombre, fecha_evento, hora_evento, fecha_fin=Non
 
 
 # ELIMINAR EVENTO
-def eliminar_evento(evento_id):
+def eliminar_evento(evento_id, scope='one'):
     # VALIDAR ID ANTES DE CONECTAR
     from utils import validar_id
     
     if not validar_id(evento_id):
         raise ValueError("ID de evento inválido")
     
-    conn = get_connection()
-    try:
-        cursor = conn.cursor()
-        cursor.execute("DELETE FROM eventos WHERE id=%s", (evento_id,))
-        conn.commit()
-        # Invalidar caché de eventos
-        invalidate_cache('obtener_eventos')
-    except Exception as e:
-        conn.rollback()
-        raise e
-    finally:
-        conn.close()
+    from recurrence import delete_event
+    return delete_event(evento_id, scope)
 
 # OBTENER EVENTOS
 @cache_with_expiry(duration=30)
 def obtener_eventos(usuario_id=None):
+    from recurrence import ensure_occurrences
+    ensure_occurrences(usuario_id)
+    from finance_store import ensure_calendar
+    ensure_calendar(usuario_id)
     conn = get_connection()
     cursor = conn.cursor(dictionary=True)
     sql = """SELECT e.*, COALESCE(c.nombre, 'Sin especificar') AS categoria_nombre,
@@ -695,6 +697,8 @@ def limpiar_datos_antiguos(dias=3):
         """
         cursor.execute(query_eventos, (fecha_limite,))
         eventos_eliminados = cursor.rowcount
+        # La limpieza de históricos también acota las reglas para que no reaparezcan.
+        cursor.execute('UPDATE series_eventos SET fecha_inicio = %s WHERE fecha_inicio < %s', (fecha_limite, fecha_limite))
         
         # Eliminar tareas antiguas (basado en fecha_limite)
         query_tareas = """
