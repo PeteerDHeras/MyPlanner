@@ -1,7 +1,6 @@
-"""Prototipo financiero: céntimos exactos, pagos, reservas y aislamiento de dev."""
+"""Finanzas: céntimos exactos, pagos, reservas y aislamiento entre cuentas."""
 import os
 from datetime import date
-from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -25,7 +24,6 @@ class FinanceTests(unittest.TestCase):
         self.dev = patch.dict(os.environ, {'MYPLANNER_DEV':'1', 'FLASK_ENV':'development'})
         self.dev.start()
         self.addCleanup(self.dev.stop)
-        self.database.executescript((Path(__file__).resolve().parents[1] / 'sql/dev_finance_schema.sql').read_text(encoding='utf-8'))
         db._cache.clear()
         db._cache_timestamps.clear()
         self.user = self.create_account()
@@ -44,16 +42,17 @@ class FinanceTests(unittest.TestCase):
         self.action('subscription', **values)
         return self.database.execute('SELECT MAX(id) FROM finance_subscriptions').fetchone()[0]
 
-    def test_feature_is_accessible_only_in_local_development(self):
-        self.assertEqual(self.client.get('/finanzas').status_code, 200)
-        with patch.dict(os.environ, {'FLASK_ENV':'production'}):
-            self.assertEqual(self.client.get('/finanzas').status_code, 404)
-            self.assertEqual(self.client.post('/finanzas/accion/settings').status_code, 404)
+    def test_feature_is_available_in_production_and_requires_login(self):
+        with patch.dict(os.environ, {'FLASK_ENV':'production','MYPLANNER_DEV':'0'}):
+            self.assertEqual(self.client.get('/finanzas').status_code, 200)
+            self.action('entry',tipo='income',concepto='Ingreso de producción',importe='10',fecha='2020-01-01')
             html = self.client.get('/dashboard').get_data(as_text=True)
-            self.assertIn('Próximamente', html)
-            self.assertNotIn('href="/finanzas"', html)
-        with patch.dict(os.environ, {'MYPLANNER_DEV':'0'}):
-            self.assertEqual(self.client.get('/finanzas').status_code, 404)
+            self.assertIn('href="/finanzas"', html)
+            self.assertNotIn('Próximamente', html)
+            self.assertEqual(store.overview(self.user['id'],'2020-01')['balance'],1000)
+            self.client.get('/logout')
+            self.assertEqual(self.client.get('/finanzas').status_code,302)
+            self.assertEqual(self.client.post('/finanzas/accion/settings').status_code,302)
 
     def test_money_uses_exact_cents_and_rejects_invalid_values(self):
         self.assertEqual(store.cents('0.29'), 29)

@@ -29,13 +29,12 @@ Mantener los valores actuales de `SECRET_KEY`, `DB_HOST`, `DB_PORT`, `DB_NAME`, 
 ```text
 FLASK_ENV=production
 MYPLANNER_DEV=0
-FINANCE_ENABLED=0
 APP_TIMEZONE=Europe/Madrid
 ```
 
-Después de aplicar y comprobar las migraciones, `FINANCE_ENABLED=1` habilita Finanzas en producción. Con 0, sigue deshabilitada fuera de dev. No se activa por el mero hecho de crear las tablas. La aplicación rechaza arrancar en producción con `MYPLANNER_DEV=1` y exige `SECRET_KEY`. La configuración de ejemplo está en [.env.example](../.env.example); no contiene secretos.
+Finanzas forma parte normal de la aplicación y se publica con el resto del código. No requiere una variable ni un botón de activación. La variable `FINANCE_ENABLED` de la propuesta anterior se ha retirado; si se añadió en Render, puede eliminarse. La aplicación rechaza arrancar en producción con `MYPLANNER_DEV=1` y exige `SECRET_KEY`. La configuración de ejemplo está en [.env.example](../.env.example); no contiene secretos.
 
-Con los scripts ya confirmados, preparar en Render las cuatro variables anteriores usando `FINANCE_ENABLED=1`. En el servicio, abrir **Environment → Edit** y añadir o actualizar sus valores sin comillas. Mantener las credenciales existentes. Elegir **Save only** mientras el código continúe local: Render guarda la configuración para el siguiente despliegue sin reiniciar ahora el servicio. Según la [documentación de Render](https://render.com/docs/configure-environment-variables), `Save and deploy` reutiliza la compilación existente y `Save, rebuild, and deploy` inicia una nueva compilación; ninguna opción sube los cambios locales a GitHub.
+Con los scripts ya confirmados, basta conservar la configuración de producción y publicar el código en la rama enlazada a Render. Si se ajustan variables, abrir **Environment → Edit**, usar los valores anteriores sin comillas y mantener las credenciales existentes. Elegir **Save only** mientras el código continúe local. Según la [documentación de Render](https://render.com/docs/configure-environment-variables), `Save and deploy` reutiliza la compilación existente y `Save, rebuild, and deploy` inicia una nueva compilación; ninguna opción sube los cambios locales a GitHub.
 
 Para TiDB Cloud se mantienen TLS, validación de certificado y de nombre del servidor. Si `DB_SSL_CA` no se configura o está vacía, se usa `/etc/ssl/certs/ca-certificates.crt` en Render. No establecer una ruta de certificado de Windows en el servidor Linux.
 
@@ -66,13 +65,13 @@ Las pruebas Python usan bases temporales y un pool MySQL simulado para comprobar
 
 ## Despliegue y verificación
 
-1. Aplicar los scripts pendientes en TiDB y verificar todo `OK`.
+1. Los scripts de TiDB ya están confirmados por el usuario; verificar todo `OK` con el diagnóstico.
 2. Revisar la tanda local y publicar los commits cuando se autorice. El comando de instalación sigue siendo `pip install -r requirements.txt`.
 3. El [Procfile](../Procfile) arranca `gunicorn --workers 1 --threads 4 --timeout 60 app:app`. Si Render tiene un Start Command escrito manualmente, actualizarlo al mismo comando.
-4. Mantener `FINANCE_ENABLED=0` durante la primera revisión del código desplegado si aún no se ha terminado la comprobación de estructura. Activar con 1 una vez que pase.
+4. Render debe desplegar la rama que reciba los cambios: automáticamente si tiene Auto-Deploy activado, o mediante despliegue manual. Finanzas estará disponible al arrancar ese código.
 5. Verificar email/Google, inicio de Finanzas sin datos o a cero, registro y edición, ingresos/gastos recurrentes, presupuestos, ahorro, corte por fecha y calendario independiente. Un gasto futuro debe aparecer como programado sin restarse hoy.
 6. Comprobar dos cuentas distintas y «Ver como usuario» en solo consulta. No dejar datos ficticios en las cuentas reales.
 
 El servidor mantiene actualmente el registro de sesiones en memoria del proceso. Por eso se fija un worker y una instancia: antes de escalar a varios procesos o réplicas hay que compartir sesiones en un almacén persistente. Reiniciar el proceso puede pedir iniciar sesión otra vez.
 
-Para desactivar solo Finanzas, volver a `FINANCE_ENABLED=0` y reiniciar el servicio. Las tablas y movimientos se conservan; las migraciones no se revierten borrando datos. Esta opción no modifica las credenciales ni la base existente.
+Si es necesario volver a una versión anterior, hacerlo mediante el despliegue correspondiente y conservando las tablas y los movimientos. Las migraciones no se revierten borrando datos.

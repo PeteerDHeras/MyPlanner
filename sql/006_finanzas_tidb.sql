@@ -1,5 +1,5 @@
 -- FINANZAS: versión para TiDB/MySQL. NO usar dev_finance_schema.sql en TiDB.
--- Preparar el esquema no habilita Finanzas en Render: la activación es explícita.
+-- Preparar el esquema no publica código: Finanzas llega a Render con el despliegue.
 -- Requisito: las tablas usuario, eventos y categorias_evento de MyPlanner ya existen.
 -- Ejecutar las sentencias de una en una. No borra tablas, cuentas ni movimientos.
 -- CREATE TABLE IF NOT EXISTS conserva las tablas que pudieran haberse creado antes.

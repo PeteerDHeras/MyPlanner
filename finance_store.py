@@ -1,6 +1,5 @@
-"""Prototipo contable local. Todos los importes se guardan en céntimos enteros."""
+"""Gestor financiero. Todos los importes se guardan en céntimos enteros."""
 import calendar
-import os
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -8,12 +7,6 @@ import db
 from recurrence import as_date
 import finance_insights as insights
 from finance_clock import today
-
-
-def enabled():
-    local = os.getenv('MYPLANNER_DEV') == '1' and os.getenv('FLASK_ENV') == 'development'
-    production = os.getenv('MYPLANNER_DEV') != '1' and os.getenv('FLASK_ENV') == 'production' and os.getenv('FINANCE_ENABLED') == '1'
-    return local or production
 
 
 def cents(value, signed=False):
@@ -50,8 +43,6 @@ def owned(cursor, table, owner, item_id):
 
 
 def profile(owner):
-    if not enabled():
-        raise ValueError('Finanzas está disponible únicamente en desarrollo local.')
     conn = db.get_connection()
     try:
         cursor = conn.cursor(dictionary=True)
@@ -116,8 +107,6 @@ def due_dates(subscription, start, end):
 
 
 def ensure_calendar(owner=None, start=None, end=None):
-    if not enabled():
-        return
     start = as_date(start) if start else today() - timedelta(days=31)
     end = as_date(end) if end else today() + timedelta(days=94)
     if end <= start or (end - start).days > 732:
@@ -198,8 +187,6 @@ def pending_dues(cursor, owner, today, days=60):
 
 def dashboard_summary(owner):
     """Lectura compacta sin cargar gráficos, movimientos ni presupuestos."""
-    if not enabled():
-        return None
     ensure_calendar(owner)
     conn = db.get_connection()
     try:

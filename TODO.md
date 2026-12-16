@@ -3,20 +3,20 @@
 - [x] Crear eventos semanales con varios días, horario y final opcional.
   - Permitir «Sin fecha de fin» mediante una regla persistente y sesiones generadas al consultar cada rango del calendario.
   - Al editar, mover, redimensionar o eliminar, preguntar «Solo esta sesión» o «Esta y las siguientes»; conservar el historial y las sesiones omitidas.
-  - Migración de producción preparada en `sql/005_eventos_recurrentes_tidb.sql`; confirmar su aplicación antes de publicar las recurrencias.
+  - Migración de producción `sql/005_eventos_recurrentes_tidb.sql` aplicada según confirmación del usuario.
 
 - [x] Empezar Finanzas como prototipo exclusivo de dev local, por petición posterior al label inicial.
   - Movimientos de ingresos/gastos en euros, saldo inicial, resumen mensual y objetivos con aportaciones y retiradas de ahorro.
   - Suscripciones mensuales/anuales con avisos en el calendario y color de gastos configurable; el gasto se registra al confirmar el pago.
-  - Datos solo en SQLite; rutas no disponibles fuera de `MYPLANNER_DEV=1` y `FLASK_ENV=development`. En producción se mantiene «Próximamente».
-  - Mantener estos cambios locales, sin subir ni desplegar a producción.
+  - Alcance inicial de desarrollo completado. Por petición posterior, Finanzas pasa a ser una sección normal de la aplicación también en PROD; SQLite local sigue separado de TiDB.
+  - La tanda está pendiente de publicar y desplegar en Render.
   - Esquema TiDB de Finanzas preparado mediante `sql/006_finanzas_tidb.sql`, según confirmación del usuario; cualquier cambio posterior debe incluir también su migración TiDB.
 
 - [x] Preparar la guía de integración de un asistente de IA para eventos en `docs/asistente-ia.md`.
 - [x] Ampliar Finanzas en dev con categorías propias de ingresos/gastos, popup de gestión, colores y archivo/restauración.
 - [x] Añadir gráfico de seis meses, gastos por categoría y presupuestos mensuales con avisos desde el 80 %.
 - [x] Mostrar próximos pagos a 60 días, vencidos recientes y siguiente vencimiento sin pagar por suscripción.
-- [x] Mostrar en el Panel Principal una fila financiera con disponible, ahorros, pendientes a 30 días, tres próximos pagos y aviso de vencidos. Solo dev, sin retirar el resumen semanal ni exigir otra migración.
+- [x] Mostrar en el Panel Principal una fila financiera con disponible, ahorros, pendientes a 30 días, tres próximos pagos y aviso de vencidos, sin retirar el resumen semanal ni exigir otra migración.
 - [x] Separar Finanzas en Resumen, Movimientos, Suscripciones, Presupuestos y Ahorros; conservar pestaña y filtros al guardar.
 - [x] Consultar por mes, trimestre, año, últimos 90 días y rango personalizado inclusivo de hasta 732 días. Presupuestos mensuales y situación actual independientes del periodo.
 - [x] Permitir comenzar con dinero disponible y ahorros existentes separados, con meta opcional y sin contarlos como ingresos del mes.
@@ -27,16 +27,14 @@
 - [x] Usar botones visibles y ventanas para nuevo ingreso/gasto, ingreso/gasto recurrente, presupuesto y objetivo; borradores independientes y acciones rápidas en Resumen.
 - [x] Contar en el saldo, gasto realizado, gráficos y presupuestos solo movimientos efectivos hasta hoy. Mostrar los futuros como programados e incluirlos en la previsión, sin duplicar los confirmados desde recurrentes. Corte diario, sin hora; no requiere otra migración SQL.
 - [x] Añadir calendario exclusivo de Finanzas con mes/semana/día, filtros de ingresos/gastos y consulta/gestión de movimientos, sin eventos de agenda ni duplicados al confirmar.
-- [x] Preparar activación de PROD mediante FINANCE_ENABLED=1, sin habilitarla por defecto, con TiDB/TLS, fecha Europe/Madrid y un worker Gunicorn para las sesiones actuales.
-- [x] Preparar diagnóstico SQL de solo lectura y guía de orden/activación en docs/produccion.md.
-- [ ] Verificar 004 y 005 en TiDB, confirmar 007/008 aplicados y validar el diagnóstico antes del despliegue. 006 confirmado por el usuario; sin verificación remota desde esta conversación.
-- [ ] Aplicar en TiDB `sql/007_categorias_presupuestos_finanzas_tidb.sql` después de 006, incluidas las relaciones devueltas en `sql_pendiente`. Preparada; no ejecutada desde esta conversación. Finanzas sigue solo en dev.
-- [ ] Aplicar después `sql/008_movimientos_recurrentes_finanzas_tidb.sql` y su relación pendiente. Preparada; no ejecutada en TiDB. Finanzas continúa solo en dev.
+- [x] Preparar Finanzas como sección normal de PROD, sin variable ni botón para activar/desactivar, con TiDB/TLS, fecha Europe/Madrid y un worker Gunicorn para las sesiones actuales.
+- [x] Preparar diagnóstico SQL de solo lectura y guía de orden/despliegue en docs/produccion.md.
+- [x] Scripts 004–008 de TiDB aplicados según confirmación del usuario; sin verificación remota desde esta conversación.
+- [ ] Publicar los cambios en la rama enlazada a Render, desplegar y verificar Finanzas en producción.
 - [ ] Integrar el panel de IA, propuestas y confirmación de creación/edición/eliminación tras configurar el proveedor y el presupuesto de prueba.
 
 - [x] Añadir «Finanzas» con el indicador «Próximamente» en el panel lateral.
-  - Mostrarlo en gris, deshabilitado y sin navegación ni selección, para anunciar la futura sección de ingresos y gastos.
-  - El alcance en producción sigue siendo solo la entrada visual; el prototipo funcional se desarrolla exclusivamente en local.
+  - El anuncio inicial se sustituye ahora por el enlace a la sección funcional completa.
 
 - [x] Corregir el popup de consulta y edición de eventos del calendario en pantallas estrechas y verticales con menú de escritorio.
   - Parte del popup queda oculta detrás del panel lateral; debe mostrarse completo por encima del panel y ajustarse al ancho y alto disponibles, con desplazamiento interno si hace falta.

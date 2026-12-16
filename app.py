@@ -490,7 +490,7 @@ def dashboard():
         completadas_semana=completadas_semana,
         total_semana=total_semana,
         eventos_manana=eventos_manana,
-        finance_summary=finance_store.dashboard_summary(usuario_id) if finance_store.enabled() else None,
+        finance_summary=finance_store.dashboard_summary(usuario_id),
     )
 
 
@@ -596,7 +596,7 @@ def ver_evento_view(id):
     evento = Evento(evento_data)
     evento_display = evento.to_dict()
 
-    finance_due = feature_store.query('SELECT id FROM finance_dues WHERE evento_id = %s', (id,)) if finance_store.enabled() else None
+    finance_due = feature_store.query('SELECT id FROM finance_dues WHERE evento_id = %s', (id,))
     return render_template('modal_fragment.html', item=evento_display, tipo='evento', finance_due=finance_due)
 
 
