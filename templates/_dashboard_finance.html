@@ -1,0 +1,55 @@
+<section class="surface-card dashboard-finance" aria-labelledby="dashboard-finance-title">
+    <header class="dashboard-finance-heading">
+        <h2 class="section-title" id="dashboard-finance-title"><span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>Tu dinero de un vistazo</h2>
+        <a class="text-link" href="{{ url_for('finance.index') }}">Ver Finanzas <span aria-hidden="true">→</span></a>
+    </header>
+    {% if finance_summary.configured %}
+    <div class="dashboard-finance-content">
+        <dl class="dashboard-finance-metrics">
+            <div class="dashboard-finance-available">
+                <dt>Disponible</dt>
+                <dd class="{{ 'finance-negative' if finance_summary.available < 0 else 'finance-positive' }}">{{ finance_summary.available|euros }}</dd>
+                <small>Con tus ahorros ya separados</small>
+            </div>
+            <div>
+                <dt>Ahorrado</dt>
+                <dd>{{ finance_summary.reserved|euros }}</dd>
+                <small>Reservado en tus objetivos</small>
+            </div>
+            <div>
+                <dt>Pagos en 30 días</dt>
+                <dd>{{ finance_summary.upcoming_total|euros }}</dd>
+                <small>{{ finance_summary.upcoming_expense_count }} {{ 'pago pendiente' if finance_summary.upcoming_expense_count == 1 else 'pagos pendientes' }} · sin descontar</small>
+            </div>
+        </dl>
+        <div class="dashboard-finance-payments">
+            <h3>Próximos movimientos</h3>
+            {% if finance_summary.upcoming_income_total %}<p class="auth-hint finance-positive">Ingresos previstos en 30 días: {{ finance_summary.upcoming_income_total|euros }} · sin sumar al saldo</p>{% endif %}
+            {% if finance_summary.upcoming %}
+            <ul>
+                {% for due in finance_summary.upcoming %}
+                <li>
+                    <span><strong>{{ due.concepto }}</strong><small>{{ 'Ingreso' if due.tipo == 'income' else 'Gasto' }} · {{ due.when }} · {{ due.date_label }}</small></span>
+                    <b class="{{ 'finance-positive' if due.tipo == 'income' else 'finance-negative' }}">{{ '+' if due.tipo == 'income' else '−' }}{{ due.importe|euros }}</b>
+                </li>
+                {% endfor %}
+            </ul>
+            {% if finance_summary.upcoming_count > 3 %}
+            <a class="text-link dashboard-finance-more" href="{{ url_for('finance.index',pestana='suscripciones') }}#finance-upcoming">Ver los {{ finance_summary.upcoming_count }} {{ 'movimientos previstos' if finance_summary.upcoming_income_total else 'pagos pendientes' }}</a>
+            {% endif %}
+            {% else %}
+            <p class="dashboard-finance-empty">No tienes pagos pendientes en los próximos 30 días.</p>
+            {% endif %}
+        </div>
+    </div>
+    {% if finance_summary.overdue_count %}
+    <a class="dashboard-finance-overdue" href="{{ url_for('finance.index',pestana='suscripciones') }}#finance-upcoming"><span class="material-symbols-outlined" aria-hidden="true">schedule</span>{{ finance_summary.overdue_count }} {{ 'pago vencido' if finance_summary.overdue_count == 1 else 'pagos vencidos' }} en los últimos 31 días · {{ finance_summary.overdue_total|euros }} <span aria-hidden="true">→</span></a>
+    {% endif %}
+    {% if finance_summary.overdue_income_count %}<a class="text-link" href="{{ url_for('finance.index',pestana='suscripciones') }}#finance-upcoming">{{ finance_summary.overdue_income_count }} ingresos de fechas pasadas pendientes de confirmar →</a>{% endif %}
+    {% else %}
+    <div class="dashboard-finance-onboarding">
+        <p>Añade tu saldo inicial y tus ahorros para ver aquí el disponible y tus próximos pagos.</p>
+        <a class="text-link" href="{{ url_for('finance.index') }}#finance-start">Configurar mi punto de partida <span aria-hidden="true">→</span></a>
+    </div>
+    {% endif %}
+</section>

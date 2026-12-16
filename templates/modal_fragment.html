@@ -26,7 +26,9 @@
         </div>
       </div>
       
-      <form id="modal-form" class="space-y-4">
+      {% if tipo == 'evento' and item.serie_id %}<p class="recurrence-notice"><span class="material-symbols-outlined" aria-hidden="true">repeat</span>Evento de una serie semanal. Al guardar o eliminar podrás elegir qué sesiones cambiar.</p>{% endif %}
+      {% if finance_due %}<p class="recurrence-notice">Aviso de movimiento recurrente. La repetición y su registro se gestionan en <a href="{{ url_for('finance.index',pestana='suscripciones') }}">Finanzas</a>. Cambiar este aviso no modifica la recurrencia.</p>{% endif %}
+      <form id="modal-form" class="space-y-4" data-series-id="{{ item.serie_id or '' if tipo == 'evento' else '' }}">
         <input type="hidden" name="id" value="{{ item.id }}" />
 
         <!-- Nombre -->

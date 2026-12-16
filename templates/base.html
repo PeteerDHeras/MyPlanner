@@ -76,10 +76,17 @@
                             </a>
                         </li>
                         <li class="nav-item mb-1">
+                            {% if finance_enabled %}
+                            <a href="{{ url_for('finance.index') }}" class="nav-link sidebar-link" {% if request.blueprint == 'finance' %}aria-current="page"{% endif %}>
+                                <span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
+                                <span>Finanzas{% if dev_mode %} <small class="sidebar-soon">Prueba local</small>{% endif %}</span>
+                            </a>
+                            {% else %}
                             <span class="nav-link sidebar-link sidebar-link-disabled" aria-disabled="true">
                                 <span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
                                 <span>Finanzas <small class="sidebar-soon">Próximamente</small></span>
                             </span>
+                            {% endif %}
                         </li>
                     </ul>
                 </nav>
@@ -218,6 +225,8 @@
 
     <!-- FullCalendar JS -->
     <script src="{{ url_for('static', filename='js/planner-ui.js') }}"></script>
+    <template id="event-recurrence-template">{% include '_event_recurrence.html' %}</template>
+    <script src="{{ url_for('static', filename='js/recurrence.js') }}"></script>
     <script src="{{ url_for('static', filename='js/categories.js') }}"></script>
     <script src="{{ url_for('static', filename='js/scripts.js') }}"></script>
         {# Mensajes flash -> se muestran como toast y fallback alert oculto #}

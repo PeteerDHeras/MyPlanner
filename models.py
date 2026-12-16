@@ -13,6 +13,8 @@ class Evento:
     def __init__(self, data):
         # IDs
         self.id = data.get('id')
+        self.serie_id = data.get('serie_id')
+        self.fecha_serie = data.get('fecha_serie')
         # Campos básicos
         self.todo_el_dia = bool(data.get('todo_el_dia', False))
         self.categoria_id = data.get('categoria_id')
@@ -34,6 +36,8 @@ class Evento:
         """Convierte el evento a un diccionario con claves en minúsculas."""
         return {
             'id': self.id,
+            'serie_id': self.serie_id,
+            'fecha_serie': str(self.fecha_serie) if self.fecha_serie else None,
             'nombre': self.nombre,
             'todo_el_dia': self.todo_el_dia,
             'categoria_id': self.categoria_id,
@@ -79,6 +83,7 @@ class Evento:
             'start': str(self.fecha_evento) if self.todo_el_dia else f"{self.fecha_evento}T{hora_inicio}",
             'end': (datetime.strptime(str(fecha_fin), '%Y-%m-%d') + timedelta(days=1)).date().isoformat() if self.todo_el_dia else f"{fecha_fin}T{hora_fin}",
             'extendedProps': {
+                'serie_id': self.serie_id,
                 'todo_el_dia': self.todo_el_dia,
                 'descripcion': self.descripcion or '',
                 'fecha_evento': str(self.fecha_evento) if self.fecha_evento else '',

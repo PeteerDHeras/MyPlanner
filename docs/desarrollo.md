@@ -15,6 +15,16 @@ Abrir [MyPlanner local](http://127.0.0.1:5100). El proceso escucha únicamente e
 
 La franja «Desarrollo local» permite distinguirlo de Render. El servidor recarga el código Python al editarlo; para CSS y JavaScript, recargar el navegador. `dev.py` no se usa como comando de arranque en Render.
 
+## Cambios de base de datos
+
+Cada modificación de esquema debe incluir tanto SQLite local como su migración numerada para TiDB en `sql/`, incluso para funcionalidades todavía en dev. Hay que mantener los datos existentes, diferenciar los scripts de cada motor y comunicar cuáles deben ejecutarse antes de publicar.
+
+El usuario ha confirmado que TiDB ha quedado preparada tras recibir `sql/006_finanzas_tidb.sql`. Finanzas continúa habilitada exclusivamente en dev; tener el esquema preparado no cambia su disponibilidad en producción. Las siguientes modificaciones de tablas o columnas deben incluir también su actualización para TiDB.
+
+La ampliación actual de categorías financieras, presupuestos e inicio con ahorros incluye `sql/007_categorias_presupuestos_finanzas_tidb.sql`, pendiente de aplicar después de 006. Ejecutar las sentencias en orden y las relaciones que devuelva su consulta `sql_pendiente`. SQLite se actualiza al arrancar `dev.py`, conservando los datos existentes. No ejecutar el esquema `dev_finance_schema.sql` en TiDB.
+
+Los ingresos/gastos recurrentes añaden `sql/008_movimientos_recurrentes_finanzas_tidb.sql`, pendiente después de 007. Ejecutar también la relación devuelta en `sql_pendiente`. En SQLite se amplía el CHECK de frecuencias mediante copia de tabla en un savepoint, conservando claves y pagos; TiDB no necesita esa reconstrucción. No se ha ejecutado el script contra TiDB ni se ha activado Finanzas en producción.
+
 ## Google en local
 
 El registro con email funciona sin Google. Para probar Google, registrar en su cliente OAuth esta redirección exacta:
@@ -35,7 +45,11 @@ Añadir el ID y secreto del cliente en `.env.dev` como `GOOGLE_CLIENT_ID` y `GOO
 - Categorías se gestiona en un popup desde el calendario o los formularios, con selectores que muestran nombre y color sin perder los datos del formulario.
 - Escala del calendario del 75 % al 150 %, guardada por usuario y navegador. La altura se adapta a la pantalla y permite desplazamiento horizontal al ampliar en espacios estrechos.
 - El popup de consulta y edición aparece por encima del panel lateral, con cabecera y acciones visibles y desplazamiento interno en pantallas pequeñas.
-- «Finanzas · Próximamente» es únicamente un label gris deshabilitado en el menú lateral.
+- «Finanzas · Próximamente» sigue siendo un label gris deshabilitado fuera de dev. En local aparece «Finanzas · Prueba local» y abre el prototipo descrito en [Finanzas local](finanzas-local.md).
+- En dev, el Panel Principal muestra también un resumen financiero encima del calendario: disponible, ahorro reservado, pagos pendientes a 30 días, tres próximos vencimientos y aviso de vencidos recientes. Sin configurar, ofrece un enlace al inicio financiero. No requiere otra migración SQL.
+- Finanzas se organiza en cinco pestañas, con consulta por mes, trimestre, año, últimos 90 días o rango personalizado. Los filtros y la pestaña viajan en la URL y se conservan al guardar. Presupuestos tiene su mes propio; saldo y reservas muestran la situación actual. No requiere otra migración SQL.
+- Eventos semanales con varios días, final opcional y elección de una sesión o esta y las siguientes al guardar/eliminar. Las fechas representan la hora local del calendario; no se convierten en incrementos UTC de 168 horas.
+- Guía de integración del asistente de IA: [asistente-ia.md](asistente-ia.md). No hay llamadas de pago ni un chat conectado todavía.
 - Administradores: Ajustes → Panel de administración → Usuarios → «Ver como usuario». Muestra los datos y permisos de esa cuenta en modo de solo consulta, con un aviso y «Volver a mi cuenta». Se comprueba la sesión y el rol del administrador en cada acceso; no se cambia ni se cierra la sesión del usuario seleccionado. Los cambios se rechazan también en el servidor. Esta mejora no requiere otra migración SQL.
 - Avatar de Google como valor inicial; foto personalizada guardada en la base de datos, exclusiva de MyPlanner. Las imágenes se validan y convierten a WebP de 256×256. Puede restaurarse la foto de Google o las iniciales.
 - Recuperación por correo: pendiente, excluida de esta tanda.
@@ -52,6 +66,6 @@ Las pruebas usan SQLite temporal y simulan Google. No conectan con TiDB ni ejecu
 
 ## Pasar a Render después de revisar dev
 
-1. Ejecutar manualmente las sentencias de `sql/004_mejoras_calendario_tidb.sql` en TiDB, una por una. La migración añade columnas y tablas; no elimina datos. `sql/dev_schema.sql` es solo para SQLite y **no se ejecuta en TiDB**.
-2. Revisar, guardar y subir los cambios a `dev`; llevarlos a `main` cuando se decida publicar.
-3. Render mantiene el arranque `gunicorn app:app` y las variables de producción. No establecer `MYPLANNER_DEV=1` en Render. Las credenciales y redirección Google de producción siguen siendo las de la aplicación publicada.
+La petición posterior de preparar PROD queda recogida en [produccion.md](produccion.md), con diagnóstico SQL, scripts y orden, variables de Render y verificación. Ejecutar 004/005 si faltan; 006 está confirmado por el usuario; 007 y 008 siguen pendientes de confirmación. El calendario financiero no necesita otra migración.
+
+Finanzas se habilita localmente con `dev.py` y en producción solo con `FLASK_ENV=production`, `MYPLANNER_DEV=0` y `FINANCE_ENABLED=1`. Se ha preparado esa activación, pero no se ha publicado ni desplegado esta tanda. Render usa el Procfile con un worker y cuatro hilos; las credenciales y redirección Google existentes se conservan.

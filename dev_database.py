@@ -87,9 +87,53 @@ def initialize(data_dir):
     connection = sqlite3.connect(path / 'myplanner.sqlite')
     try:
         connection.executescript((Path(__file__).parent / 'sql/dev_schema.sql').read_text(encoding='utf-8'))
+        finance_schema = (Path(__file__).parent / 'sql/dev_finance_schema.sql').read_text(encoding='utf-8')
+        connection.executescript(finance_schema)
+        profile_columns = {row[1] for row in connection.execute('PRAGMA table_info(finance_profiles)')}
+        if 'ingreso_categoria_id' not in profile_columns:
+            connection.execute('ALTER TABLE finance_profiles ADD COLUMN ingreso_categoria_id INTEGER REFERENCES categorias_evento(id) ON DELETE SET NULL')
+        if 'categorias_migradas' not in profile_columns:
+            connection.execute('ALTER TABLE finance_profiles ADD COLUMN categorias_migradas INTEGER NOT NULL DEFAULT 0')
+        if 'configurada' not in profile_columns:
+            connection.execute('ALTER TABLE finance_profiles ADD COLUMN configurada INTEGER NOT NULL DEFAULT 0')
+            connection.execute('''UPDATE finance_profiles SET configurada=1 WHERE saldo_inicial != 0
+                OR EXISTS (SELECT 1 FROM finance_entries WHERE usuario_id=finance_profiles.usuario_id)
+                OR EXISTS (SELECT 1 FROM finance_goals WHERE usuario_id=finance_profiles.usuario_id)
+                OR EXISTS (SELECT 1 FROM finance_subscriptions WHERE usuario_id=finance_profiles.usuario_id)''')
+        for table in ('finance_entries', 'finance_subscriptions', 'finance_dues'):
+            finance_columns = {row[1] for row in connection.execute(f'PRAGMA table_info({table})')}
+            if 'categoria_financiera_id' not in finance_columns:
+                connection.execute(f'ALTER TABLE {table} ADD COLUMN categoria_financiera_id INTEGER REFERENCES finance_categories(id) ON DELETE SET NULL')
+        for table in ('finance_subscriptions','finance_dues'):
+            if 'tipo' not in {row[1] for row in connection.execute(f'PRAGMA table_info({table})')}:
+                connection.execute(f"ALTER TABLE {table} ADD COLUMN tipo TEXT NOT NULL DEFAULT 'expense' CHECK(tipo IN ('income','expense'))")
+        subscription_sql = connection.execute("SELECT sql FROM sqlite_master WHERE name='finance_subscriptions'").fetchone()[0]
+        if "'weekly'" not in subscription_sql:
+            # SQLite no permite ampliar un CHECK: copiar y sustituir dentro de un savepoint.
+            # Esta conexión de inicialización no activa foreign_keys; los adaptadores de uso sí.
+            connection.execute('SAVEPOINT recurring_finance_upgrade')
+            try:
+                definition = finance_schema.split('CREATE TABLE IF NOT EXISTS finance_subscriptions (',1)[1].split(');',1)[0]
+                connection.execute('CREATE TABLE finance_subscriptions_upgrade ('+definition+');')
+                names = ','.join(row[1] for row in connection.execute('PRAGMA table_info(finance_subscriptions)'))
+                connection.execute(f'INSERT INTO finance_subscriptions_upgrade ({names}) SELECT {names} FROM finance_subscriptions')
+                connection.execute('DROP TABLE finance_subscriptions')
+                connection.execute('ALTER TABLE finance_subscriptions_upgrade RENAME TO finance_subscriptions')
+                if connection.execute('PRAGMA foreign_key_check').fetchall():
+                    raise ValueError('La actualización de recurrencias ha encontrado relaciones inválidas.')
+                connection.execute('RELEASE recurring_finance_upgrade')
+            except Exception:
+                connection.execute('ROLLBACK TO recurring_finance_upgrade')
+                connection.execute('RELEASE recurring_finance_upgrade')
+                raise
         columns = {row[1] for row in connection.execute('PRAGMA table_info(eventos)')}
         if 'todo_el_dia' not in columns:
             connection.execute('ALTER TABLE eventos ADD COLUMN todo_el_dia INTEGER NOT NULL DEFAULT 0')
+        if 'serie_id' not in columns:
+            connection.execute('ALTER TABLE eventos ADD COLUMN serie_id INTEGER')
+        if 'fecha_serie' not in columns:
+            connection.execute('ALTER TABLE eventos ADD COLUMN fecha_serie DATE')
+        connection.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_evento_serie_fecha ON eventos (serie_id, fecha_serie)')
         connection.commit()
     finally:
         connection.close()

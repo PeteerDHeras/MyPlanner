@@ -1,0 +1,19 @@
+<fieldset class="event-recurrence">
+  <label class="recurrence-toggle"><input type="checkbox" name="repetir_semanal" value="1" {% if request.form.get('repetir_semanal') %}checked{% endif %}> Repetir cada semana</label>
+  <div class="recurrence-options" hidden>
+    <p class="recurrence-label">Días de la semana</p>
+    <div class="recurrence-days">
+      {% for label in ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] %}
+      <label><input type="checkbox" name="repetir_dias" value="{{ loop.index0 }}" {% if loop.index0|string in request.form.getlist('repetir_dias') %}checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </div>
+    <label class="recurrence-end">Termina
+      <select name="repetir_fin"><option value="never">Sin fecha de fin</option><option value="until" {% if request.form.get('repetir_fin') == 'until' %}selected{% endif %}>En una fecha</option></select>
+    </label>
+    <label class="recurrence-until" hidden>Último día de repetición
+      <input type="date" name="repetir_hasta" value="{{ request.form.get('repetir_hasta', '') }}">
+    </label>
+    <p class="recurrence-summary" role="status" aria-live="polite"></p>
+    <p class="auth-hint">La fecha de inicio indica desde cuándo repetir. Las fechas y horas de fin de arriba corresponden a cada sesión.</p>
+  </div>
+</fieldset>

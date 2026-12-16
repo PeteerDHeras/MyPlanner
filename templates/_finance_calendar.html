@@ -1,0 +1,10 @@
+<section class="surface-card calendar-card finance-calendar-card">
+  <div class="finance-section-heading"><h2 class="section-title">Calendario de Finanzas</h2><div class="finance-due-filters" role="group" aria-label="Filtrar calendario financiero"><button type="button" data-finance-calendar-type="all" aria-pressed="true">Todos</button><button type="button" data-finance-calendar-type="income" aria-pressed="false">Ingresos</button><button type="button" data-finance-calendar-type="expense" aria-pressed="false">Gastos</button></div></div>
+  <p class="auth-hint">Solo ingresos y gastos: registrados, programados y recurrentes pendientes. Pulsa un movimiento para ver su estado o gestionarlo. Los futuros no cambian el saldo hasta su fecha.</p>
+  <p class="auth-hint" id="finance-calendar-status" role="status" aria-live="polite"></p>
+  <div id="finance-calendar" data-initial-date="{{ today if period.month == today[:7] else period.start.isoformat() }}" data-endpoint="{{ url_for('finance.calendar_events') }}"></div>
+</section>
+<dialog id="finance-calendar-detail" class="finance-action-dialog" aria-labelledby="finance-calendar-detail-title">
+  <header><h2 id="finance-calendar-detail-title">Movimiento financiero</h2><button type="button" data-finance-close aria-label="Cerrar formulario">×</button></header>
+  <div class="finance-calendar-detail-body"><p data-detail-type></p><strong data-detail-amount></strong><dl><dt>Fecha</dt><dd data-detail-date></dd><dt>Categoría</dt><dd data-detail-category></dd><dt>Estado</dt><dd data-detail-state></dd></dl><a class="finance-action-button" data-detail-link>Gestionar movimiento</a></div>
+</dialog>

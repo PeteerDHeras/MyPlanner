@@ -1,0 +1,212 @@
+{% extends 'base.html' %}
+{% block title %}MyPlanner - Finanzas{% endblock %}
+{% block content %}
+{% macro hidden_fields() %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="mes" value="{{ month }}">
+<input type="hidden" name="pestana" value="{{ active_tab }}"><input type="hidden" name="_view_mes" value="{{ period.month }}">
+{% for key,value in period.query.items() if key != 'mes' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+{% endmacro %}
+{% macro category_select(kind, selected=none, entry_type=false, required=false) %}
+<label>Categoría
+<select name="categoria_financiera_id" class="finance-category-select" data-kind="{{ kind }}" data-original="{{ selected or '' }}" {% if entry_type %}data-entry-category{% endif %} {% if required %}required{% else %}data-color-picker{% endif %}>
+  <option value="">{{ 'Selecciona una categoría' if required else 'Sin categoría' }}</option>
+  {% for category in finance.finance_categories if category.tipo == kind and (not category.archivada or category.id == selected) %}
+  <option value="{{ category.id }}" data-color="{{ category.color }}" {% if category.id == selected %}selected{% endif %}>{{ category.nombre }}{{ ' (Archivada)' if category.archivada else '' }}</option>
+  {% endfor %}
+</select></label>
+{% endmacro %}
+{% macro category_label(id, name, color) %}<span class="finance-category-label" data-finance-category-id="{{ id or '' }}" style="--category-color: {{ color or '#94a3b8' }}"><i aria-hidden="true"></i><span data-finance-category-name>{{ name or 'Sin categoría' }}</span></span>{% endmacro %}
+{% macro entry_fields(entry=none,select_type=true,kind='expense') %}
+  {% if select_type %}
+  <label>Tipo<select name="tipo"><option value="income" {% if entry and entry.tipo == 'income' %}selected{% endif %}>Ingreso</option><option value="expense" {% if not entry or entry.tipo == 'expense' %}selected{% endif %}>Gasto</option></select></label>
+  {% else %}<input type="hidden" name="tipo" value="{{ kind }}">{% endif %}
+  <label>Concepto<input name="concepto" value="{{ entry.concepto if entry else '' }}" maxlength="100" minlength="2" required placeholder="Nómina, compra, transporte…"></label>
+  <label>Importe (€)<input name="importe" type="number" step="0.01" min="0.01" value="{{ entry.importe|euro_input if entry else '' }}" required></label>
+  <label>Fecha<input name="fecha" type="date" value="{{ entry.fecha if entry else today }}" required></label>
+  {{ category_select(entry.tipo if entry else kind, entry.categoria_financiera_id if entry else none, true) }}
+  <label>Notas<input name="notas" maxlength="500" value="{{ entry.notas if entry else '' }}"></label>
+{% endmacro %}
+{% macro subscription_fields(subscription=none,select_type=true,kind='expense') %}
+  {% if subscription %}<input type="hidden" name="tipo" value="{{ subscription.tipo }}"><p class="auth-hint">{{ 'Ingreso recurrente' if subscription.tipo == 'income' else 'Gasto recurrente' }} · El tipo se conserva para mantener su histórico.</p>
+  {% elif select_type %}<label>Tipo<select name="tipo"><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>{% else %}<input type="hidden" name="tipo" value="{{ kind }}">{% endif %}
+  <label>Nombre<input name="nombre" value="{{ subscription.nombre if subscription else '' }}" maxlength="100" minlength="2" required placeholder="Nómina, gasolina, compra semanal, gimnasio…"></label>
+  <label>Importe (€)<input name="importe" type="number" min="0.01" step="0.01" value="{{ subscription.importe|euro_input if subscription else '' }}" required></label>
+  <label>Frecuencia<select name="frecuencia">{% for key,label in [('weekly','Semanal'),('biweekly','Cada dos semanas'),('monthly','Mensual'),('quarterly','Trimestral'),('yearly','Anual')] %}<option value="{{ key }}" {% if (subscription and subscription.frecuencia == key) or (not subscription and key == 'monthly') %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Primer vencimiento<input name="primera_fecha" type="date" value="{{ subscription.primera_fecha if subscription else today }}" required></label>
+  <label>Último vencimiento (opcional)<input name="fecha_fin" type="date" value="{{ subscription.fecha_fin or '' if subscription else '' }}"></label>
+  {{ category_select(subscription.tipo if subscription else kind, subscription.categoria_financiera_id if subscription else (finance.subscription_category_id if kind == 'expense' else none), true) }}
+  <label class="finance-checkbox"><input type="checkbox" name="calendario" value="1" {% if not subscription or subscription.calendario %}checked{% endif %}>Mostrar también en la agenda principal</label>
+  <label class="finance-checkbox"><input type="checkbox" name="activa" value="1" {% if not subscription or subscription.activa %}checked{% endif %}>Repetición activa</label>
+{% endmacro %}
+{% macro confirm_due(due) %}
+{% if due.scheduled %}<span class="finance-scheduled-label">Programado · efectivo el {{ due.date_label }}</span><a class="text-link" href="{{ tab_links.movimientos }}#finance-movements">Ver movimiento</a>{% else %}
+<form method="POST" action="{{ url_for('finance.action',action='pay',item_id=due.id) }}">{{ hidden_fields() }}<button type="submit" class="text-link">{{ 'Marcar recibido' if due.tipo == 'income' else 'Marcar pagado' }}</button></form>
+<details class="finance-confirm-details"><summary>Ajustar importe o fecha</summary><form method="POST" action="{{ url_for('finance.action',action='pay',item_id=due.id) }}" class="finance-form">{{ hidden_fields() }}<label>Importe real (€)<input type="number" name="importe" value="{{ due.importe|euro_input }}" min="0.01" step="0.01" required></label><label>Fecha del movimiento<input name="fecha" type="date" value="{{ today }}" required></label><button type="submit" class="account-primary">{{ 'Registrar ingreso' if due.tipo == 'income' else 'Registrar gasto' }}</button></form></details>
+{% endif %}
+{% endmacro %}
+{% macro dialog_header(id,title) %}<header><h2 id="{{ id }}">{{ title }}</h2><button type="button" data-finance-close aria-label="Cerrar formulario">×</button></header>{% endmacro %}
+{% macro dialog_footer(label) %}<div class="finance-dialog-footer"><button type="button" data-finance-close class="text-link">Cancelar</button><button type="submit" class="account-primary">{{ label }}</button></div>{% endmacro %}
+<div class="finance-page" data-finance-tab="{{ active_tab }}" data-finance-new="{{ new_action }}">
+  <header class="page-header"><div><p class="page-eyebrow">TU ECONOMÍA, A TU RITMO</p><h1 class="page-title">Finanzas</h1><p class="page-description">Ingresos, gastos, suscripciones y objetivos de ahorro.</p></div>{% if dev_mode %}<span class="finance-local-badge">Prototipo · Solo local</span>{% endif %}</header>
+  <p class="auth-hint">Registra tus movimientos manualmente. Un aviso en el calendario no registra un gasto ni realiza un cobro.</p>
+  <nav class="finance-tabs" aria-label="Secciones de finanzas">
+    {% for key,label,icon in [('resumen','Resumen','space_dashboard'),('movimientos','Movimientos','swap_horiz'),('calendario','Calendario','calendar_month'),('suscripciones','Recurrentes','event_repeat'),('presupuestos','Presupuestos','donut_small'),('ahorros','Ahorros','savings')] %}
+    <a href="{{ tab_links[key] }}" {% if active_tab == key %}aria-current="page"{% endif %}><span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% if active_tab == 'resumen' %}
+  <div class="finance-actions" aria-label="Acciones rápidas de finanzas">
+    <a class="finance-action-button finance-action-income" href="{{ tab_links.movimientos }}&amp;nuevo=income"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span>Nuevo ingreso</a>
+    <a class="finance-action-button finance-action-expense" href="{{ tab_links.movimientos }}&amp;nuevo=expense"><span class="material-symbols-outlined" aria-hidden="true">remove_circle</span>Nuevo gasto</a>
+    <a class="finance-action-button" href="{{ tab_links.presupuestos }}&amp;nuevo=budget"><span class="material-symbols-outlined" aria-hidden="true">donut_small</span>Crear presupuesto</a>
+    <a class="finance-action-button finance-action-muted" href="{{ tab_links.ahorros }}&amp;nuevo=goal"><span class="material-symbols-outlined" aria-hidden="true">savings</span>Nuevo objetivo</a>
+  </div>
+  {% endif %}
+  {% include '_finance_period.html' %}
+  {% if active_tab == 'calendario' %}{% include '_finance_calendar.html' %}{% endif %}
+  {% if active_tab in ('resumen','movimientos') and (finance.scheduled_income or finance.scheduled_expense) %}<p class="finance-balance-notice">Programado en este periodo: ingresos {{ finance.scheduled_income|euros }} · gastos {{ finance.scheduled_expense|euros }}. Estos importes no cuentan todavía en el saldo, los gastos realizados ni los presupuestos.</p>{% endif %}
+  {% if active_tab == 'resumen' and not finance.settings.configurada %}
+  <section class="surface-card finance-start" id="finance-start">
+    <h2 class="section-title">Tu punto de partida</h2><p>Empieza indicando el dinero que tienes hoy. También puedes dejar los importes a cero y empezar a registrar desde ahora.</p>
+    <form method="POST" action="{{ url_for('finance.action',action='start') }}" class="finance-form">
+      {{ hidden_fields() }}
+      <label>Dinero disponible hoy (€)<input name="disponible" type="number" step="0.01" value="0.00" required><small>Dinero para usar, sin incluir los ahorros de la siguiente casilla.</small></label>
+      <label>Ahorros que ya tienes (€)<input name="ahorros" type="number" step="0.01" min="0" value="0.00" required><small>Se guardarán como una reserva, sin contarse como ingreso ni gasto.</small></label>
+      <label>Nombre de tus ahorros<input name="nombre_ahorro" maxlength="100" placeholder="Ahorros iniciales"></label>
+      <label>Meta de ahorro (€), opcional<input name="objetivo_ahorro" type="number" min="0.01" step="0.01" placeholder="Puede ser mayor que tus ahorros actuales"></label>
+      <p class="auth-hint">Saldo inicial total = disponible + ahorros. Si tus ahorros ya estaban incluidos en un saldo total, repártelo entre las dos casillas para no duplicarlo. Después podrás ajustar el saldo desde Configuración.</p>
+      <button type="submit" class="account-primary">Guardar mi punto de partida</button>
+    </form>
+    <form method="POST" action="{{ url_for('finance.action',action='start') }}">{{ hidden_fields() }}<input type="hidden" name="disponible" value="0"><input type="hidden" name="ahorros" value="0"><button type="submit" class="text-link">Empezar desde cero</button></form>
+  </section>
+  {% endif %}
+  {% if active_tab in ('resumen','ahorros') %}
+  <div class="finance-summary" aria-label="Situación actual">
+    <article class="surface-card"><span>Saldo registrado</span><strong>{{ finance.balance|euros }}</strong></article>
+    <article class="surface-card"><span>Ahorrado</span><strong>{{ finance.reserved|euros }}</strong><a class="text-link" href="{{ tab_links.ahorros }}#finance-goals">Gestionar mis ahorros →</a></article>
+    <article class="surface-card"><span>Disponible</span><strong class="{{ 'finance-negative' if finance.available < 0 else '' }}">{{ finance.available|euros }}</strong></article>
+  </div>
+  <p class="auth-hint finance-current-hint">Saldo efectivo a {{ finance.as_of.strftime('%d/%m/%Y') }} · los movimientos futuros no se suman ni se restan todavía.</p>
+  {% if finance.reserved > finance.balance %}<p class="finance-balance-notice">Tus ahorros superan el saldo registrado. Revisa el saldo inicial en <a class="text-link" href="{{ tab_links.resumen }}#finance-settings">Configuración</a> o <a class="text-link" href="{{ tab_links.ahorros }}#finance-goals">corrige el importe ahorrado</a>.</p>{% endif %}
+  {% endif %}
+  {% if finance.budget_alerts and (active_tab == 'presupuestos' or (active_tab == 'resumen' and period.kind == 'mes' and month == period.month)) %}
+  <div class="finance-budget-alerts" role="status" aria-live="polite">
+    {% for budget in finance.budget_alerts %}
+    <p><strong>{{ budget.nombre }}:</strong> {% if budget.status == 'over' %}presupuesto superado en {{ budget.over|euros }}.{% elif budget.status == 'reached' %}has alcanzado el límite del mes.{% else %}has utilizado el {{ budget.percentage }} % del presupuesto.{% endif %} <span>· {{ month }}</span></p>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if active_tab == 'resumen' %}
+  <div class="finance-month-totals finance-period-totals"><span>Ingresos del periodo <b class="finance-positive">{{ finance.income|euros }}</b></span><span>Gastos del periodo <b class="finance-negative">{{ finance.expense|euros }}</b></span><span>Balance del periodo <b>{{ (finance.income-finance.expense)|euros }}</b></span></div>
+  <section id="finance-analysis" class="surface-card">
+    <div class="finance-section-heading"><h2 class="section-title">Evolución mensual</h2><span class="auth-hint">{{ 'Últimos seis meses hasta ' ~ period.month if period.kind == 'mes' else period.label }} · selecciona un mes en el gráfico</span></div>
+    <div class="finance-chart-legend"><span><i class="income"></i>Ingresos</span><span><i class="expense"></i>Gastos registrados</span></div>
+    {% if finance.has_trend %}
+    <div class="finance-trend" style="--trend-count: {{ finance.trend|length }}" aria-label="Ingresos y gastos por mes">
+    {% for bucket in finance.trend %}
+      <button type="button" class="finance-trend-month" data-trend-month data-label="{{ bucket.label }}" data-income="{{ bucket.income|euros }}" data-expense="{{ bucket.expense|euros }}" data-balance="{{ bucket.balance|euros }}" aria-pressed="{{ 'true' if loop.last else 'false' }}" aria-label="{{ bucket.label }}: ingresos {{ bucket.income|euros }}, gastos {{ bucket.expense|euros }}">
+        <span class="finance-trend-bars" aria-hidden="true"><i class="income" style="height: {{ bucket.income_height }}%"></i><i class="expense" style="height: {{ bucket.expense_height }}%"></i></span><span>{{ bucket.label }}</span>
+      </button>
+    {% endfor %}
+    </div>
+    <output id="finance-trend-readout" aria-live="polite">{{ finance.trend[-1].label }} · Ingresos {{ finance.trend[-1].income|euros }} · Gastos {{ finance.trend[-1].expense|euros }} · Balance {{ finance.trend[-1].balance|euros }}</output>
+    {% else %}<p class="finance-empty">El gráfico aparecerá al registrar movimientos. Los meses sin movimientos se mantienen a cero.</p>{% endif %}
+    <details class="finance-editor"><summary>Ver datos mensuales</summary><div class="finance-table-scroll"><table class="finance-data-table"><thead><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Balance</th></tr></thead><tbody>{% for bucket in finance.trend %}<tr><th>{{ bucket.label }}</th><td>{{ bucket.income|euros }}</td><td>{{ bucket.expense|euros }}</td><td>{{ bucket.balance|euros }}</td></tr>{% endfor %}</tbody></table></div></details>
+    <h3 class="finance-subtitle">Gastos por categoría · {{ period.label }}</h3>
+    {% for group in finance.spending %}<div class="finance-spending-row"><div>{{ category_label(group.id,group.nombre,group.color) }}<span>{{ group.total|euros }} · {{ group.percentage }} %</span></div><div class="finance-spending-track"><i data-finance-category-bar="{{ group.id or '' }}" style="width: {{ group.percentage }}%; background: {{ group.color }}"></i></div></div>{% else %}<p class="finance-empty">Todavía no hay gastos registrados en este periodo.</p>{% endfor %}
+  </section>
+  {% endif %}
+  {% if active_tab == 'movimientos' %}
+  <section id="finance-movements" class="surface-card">
+    <div class="finance-section-heading"><h2 class="section-title">Movimientos</h2><a class="text-link" href="{{ tab_links.suscripciones }}#finance-new-recurring">Programar ingreso o gasto recurrente →</a></div>
+    <div class="finance-month-totals"><span>Ingresos efectivos: <b class="finance-positive">{{ finance.income|euros }}</b></span><span>Gastos efectivos: <b class="finance-negative">{{ finance.expense|euros }}</b></span><span>Balance del periodo hasta hoy: <b>{{ (finance.income-finance.expense)|euros }}</b></span></div>
+    <div class="finance-actions"><button type="button" class="finance-action-button finance-action-income" data-finance-open="finance-entry-income">+ Nuevo ingreso</button><button type="button" class="finance-action-button finance-action-expense" data-finance-open="finance-entry-expense">− Nuevo gasto</button><button type="button" class="category-manager-button" data-finance-categories><span class="material-symbols-outlined" aria-hidden="true">palette</span>Categorías</button></div>
+    {% for kind,title in [('income','Nuevo ingreso'),('expense','Nuevo gasto')] %}
+    <dialog id="finance-entry-{{ kind }}" class="finance-action-dialog" data-finance-tone="{{ kind }}" aria-labelledby="finance-entry-title-{{ kind }}">{{ dialog_header('finance-entry-title-' ~ kind,title) }}<form method="POST" action="{{ url_for('finance.action',action='entry') }}" class="finance-form">{{ hidden_fields() }}{{ entry_fields(none,false,kind) }}{{ dialog_footer('Guardar ingreso' if kind == 'income' else 'Guardar gasto') }}</form></dialog>
+    {% endfor %}
+    <div class="finance-list">
+    {% for entry in finance.entries %}
+    <article class="finance-row" id="finance-entry-{{ entry.id }}"><div><strong>{{ entry.concepto }}</strong><small>{{ entry.fecha }} · {{ category_label(entry.categoria_financiera_id,entry.categoria_nombre,entry.categoria_color) }}</small>{% if entry.programado %}<span class="finance-scheduled-label">Programado · todavía no afecta al saldo</span>{% endif %}</div><b class="{{ 'finance-scheduled-amount' if entry.programado else ('finance-positive' if entry.tipo == 'income' else 'finance-negative') }}">{{ '+' if entry.tipo == 'income' else '−' }}{{ entry.importe|euros }}</b>
+        <details class="finance-row-editor"><summary>Editar</summary><form method="POST" action="{{ url_for('finance.action', action='entry', item_id=entry.id) }}" class="finance-form">{{ hidden_fields() }}{{ entry_fields(entry) }}<button type="submit" class="account-primary">Guardar cambios</button></form>
+        <form method="POST" action="{{ url_for('finance.action', action='delete_entry', item_id=entry.id) }}" class="finance-delete-form">{{ hidden_fields() }}<button type="submit" class="text-danger">Eliminar movimiento</button></form></details>
+      </article>
+    {% else %}<p class="finance-empty">No hay movimientos registrados en este periodo.</p>{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  {% if active_tab == 'presupuestos' %}
+  <section id="finance-budgets" class="surface-card">
+    <h2 class="section-title">Presupuestos · {{ month }}</h2><p class="auth-hint">Límites de gasto para el mes seleccionado. Los pagos pendientes y las reservas de ahorro no se contabilizan como gasto.</p>
+    <div class="finance-actions"><button type="button" class="finance-action-button" data-finance-open="finance-budget-dialog">+ Crear presupuesto</button></div>
+    <dialog id="finance-budget-dialog" class="finance-action-dialog" aria-labelledby="finance-budget-title">{{ dialog_header('finance-budget-title','Crear presupuesto · ' ~ month) }}<form method="POST" action="{{ url_for('finance.action',action='budget') }}" class="finance-form">{{ hidden_fields() }}{{ category_select('expense',none,false,true) }}<label>Límite mensual (€)<input name="limite" type="number" min="0.01" step="0.01" required></label>{{ dialog_footer('Guardar presupuesto') }}</form></dialog>
+    {% for budget in finance.budgets %}
+    <article class="finance-budget finance-budget-{{ budget.status }}"><div class="finance-section-heading">{{ category_label(budget.categoria_financiera_id,budget.nombre,budget.color) }}<strong>{{ budget.spent|euros }} / {{ budget.limite|euros }}</strong></div>
+    <div class="finance-budget-track"><i style="width: {{ budget.bar }}%"></i></div><p>{% if budget.over %}Superado en {{ budget.over|euros }}{% elif budget.status == 'reached' %}Límite alcanzado{% else %}Quedan {{ budget.remaining|euros }}{% endif %} · {{ budget.percentage }} % utilizado{{ ' · Categoría archivada' if budget.archivada else '' }}</p>
+    <details class="finance-editor"><summary>Editar presupuesto</summary><form method="POST" action="{{ url_for('finance.action',action='budget',item_id=budget.id) }}" class="finance-form">{{ hidden_fields() }}<input type="hidden" name="categoria_financiera_id" value="{{ budget.categoria_financiera_id }}"><label>Límite mensual (€)<input name="limite" type="number" min="0.01" step="0.01" value="{{ budget.limite|euro_input }}" required></label><button type="submit" class="account-primary">Guardar límite</button></form><form method="POST" action="{{ url_for('finance.action',action='delete_budget',item_id=budget.id) }}">{{ hidden_fields() }}<button type="submit" class="text-link">Quitar presupuesto</button></form></details></article>
+    {% else %}<p class="finance-empty">Añade un presupuesto para recibir avisos al acercarte al límite o superarlo.</p>{% endfor %}
+  </section>
+  {% endif %}
+  {% if active_tab in ('resumen','suscripciones') %}
+  {% if active_tab == 'suscripciones' %}
+  <details id="finance-upcoming" class="surface-card finance-payment-details"><summary>Próximos movimientos <span>{{ finance.upcoming|length }} pendientes</span></summary>
+  {% else %}
+  <section id="finance-upcoming" class="surface-card">
+  {% endif %}
+    <div class="finance-section-heading"><h2 class="section-title">Próximos pagos e ingresos</h2><span class="auth-hint">Desde hoy, independiente del periodo seleccionado</span></div>
+    <div class="finance-month-totals"><span>Gastos previstos a 60 días: <b class="finance-negative">{{ finance.upcoming_total|euros }}</b></span><span>Ingresos previstos a 60 días: <b class="finance-positive">{{ finance.upcoming_income_total|euros }}</b></span><span>Gastos vencidos: <b class="finance-negative">{{ finance.overdue_total|euros }}</b></span><span>Ingresos pendientes de fechas pasadas: <b>{{ finance.overdue_income_total|euros }}</b></span></div>
+    <p class="auth-hint">Los importes previstos cambian tu saldo al confirmarlos con fecha de hoy o anterior. Si la fecha es futura, quedan programados hasta ese día. Puedes ajustar el importe y la fecha reales al registrar cada movimiento.</p>
+    {% if active_tab == 'suscripciones' %}<div class="finance-due-filters" role="group" aria-label="Filtrar próximos pagos"><button type="button" data-due-filter="all" aria-pressed="true">Todos</button><button type="button" data-due-filter="upcoming" aria-pressed="false">Próximos</button><button type="button" data-due-filter="overdue" aria-pressed="false">Vencidos</button></div>{% endif %}
+    {% for due in (finance.upcoming[:4] if active_tab == 'resumen' else finance.upcoming) %}<div class="finance-row finance-upcoming-row" data-due-status="{{ 'overdue' if due.days < 0 else 'upcoming' }}"><div><strong>{{ due.concepto }}</strong><small class="{{ 'finance-negative' if due.days < 0 and due.tipo == 'expense' else '' }}">{{ 'Ingreso previsto' if due.tipo == 'income' else 'Gasto previsto' }} · {{ due.fecha }} · {{ due.when }}</small><small>{{ category_label(due.categoria_financiera_id,due.categoria_nombre,due.categoria_color) }}</small></div><b class="{{ 'finance-positive' if due.tipo == 'income' else 'finance-negative' }}">{{ '+' if due.tipo == 'income' else '−' }}{{ due.importe|euros }}</b><div class="finance-due-actions">{{ confirm_due(due) }}{% if due.evento_id %}<button type="button" class="text-link btn-view-event" data-id="{{ due.evento_id }}" data-type="evento">Ver aviso</button>{% endif %}</div></div>{% endfor %}
+    <p class="finance-empty" id="finance-upcoming-empty" {% if finance.upcoming %}hidden{% endif %}>No hay pagos pendientes para este filtro.</p><p class="auth-hint" id="finance-upcoming-status" role="status">{{ finance.upcoming|length }} pagos pendientes</p>
+    {% if active_tab == 'resumen' %}<a class="text-link" href="{{ tab_links.suscripciones }}#finance-upcoming">Ver todos los movimientos recurrentes →</a>{% endif %}
+  {% if active_tab == 'suscripciones' %}</details>{% else %}</section>{% endif %}
+  {% endif %}
+  {% if active_tab == 'suscripciones' %}
+  <section id="finance-subscriptions" class="surface-card">
+    <h2 class="section-title">Ingresos y gastos recurrentes</h2><p class="auth-hint">Programa nóminas, compras, gasolina o suscripciones. El primer vencimiento marca el día de referencia; si no existe en un mes, se usa su último día. Los avisos de ingresos y gastos tienen colores propios en Configuración.</p>
+    <div class="finance-actions" id="finance-new-recurring"><button type="button" class="finance-action-button finance-action-income" data-finance-open="finance-recurring-income">+ Ingreso recurrente</button><button type="button" class="finance-action-button finance-action-expense" data-finance-open="finance-recurring-expense">− Gasto recurrente</button></div>
+    {% for kind,title in [('income','Ingreso recurrente'),('expense','Gasto recurrente')] %}
+    <dialog id="finance-recurring-{{ kind }}" class="finance-action-dialog" data-finance-tone="{{ kind }}" aria-labelledby="finance-recurring-title-{{ kind }}">{{ dialog_header('finance-recurring-title-' ~ kind,title) }}<form method="POST" action="{{ url_for('finance.action',action='subscription') }}" class="finance-form">{{ hidden_fields() }}{{ subscription_fields(none,false,kind) }}{{ dialog_footer('Crear ingreso recurrente' if kind == 'income' else 'Crear gasto recurrente') }}</form></dialog>
+    {% endfor %}
+    {% for subscription in finance.subscriptions %}
+      <article class="finance-row"><div><strong>{{ subscription.nombre }}</strong><small>{{ 'Ingreso' if subscription.tipo == 'income' else 'Gasto' }} · {{ {'weekly':'Semanal','biweekly':'Cada dos semanas','monthly':'Mensual','quarterly':'Trimestral','yearly':'Anual'}[subscription.frecuencia] }} · {{ 'Activa' if subscription.activa else 'Pausada' }}</small><small>{{ 'Próximo vencimiento: ' ~ subscription.next_due if subscription.next_due else 'Sin próximos vencimientos' }}</small></div><b class="{{ 'finance-positive' if subscription.tipo == 'income' else 'finance-negative' }}">{{ '+' if subscription.tipo == 'income' else '−' }}{{ subscription.importe|euros }}</b>
+        <details class="finance-row-editor"><summary>Editar</summary><form method="POST" action="{{ url_for('finance.action', action='subscription', item_id=subscription.id) }}" class="finance-form">{{ hidden_fields() }}{{ subscription_fields(subscription) }}<p class="auth-hint">Se actualizarán los avisos futuros pendientes. Los pagos e histórico se conservan.</p><button type="submit" class="account-primary">Guardar recurrencia</button></form>
+        {% if subscription.activa %}<form method="POST" action="{{ url_for('finance.action', action='stop_subscription', item_id=subscription.id) }}">{{ hidden_fields() }}<button type="submit" class="text-link">Pausar y quitar avisos futuros pendientes</button></form>{% endif %}</details>
+      </article>
+    {% else %}<p class="finance-empty">Todavía no tienes movimientos recurrentes.</p>{% endfor %}
+    <details class="finance-dues-history"><summary>Vencimientos · {{ period.label }} <span>({{ finance.dues|length }})</span></summary>
+    {% for due in finance.dues %}
+      <div class="finance-row"><div><strong>{{ due.concepto }}</strong><small>{{ due.fecha }} · {{ 'Programado' if due.scheduled_movement else (('Recibido' if due.tipo == 'income' else 'Pagado') if due.movimiento_id else 'Pendiente') }} · {{ 'Ingreso' if due.tipo == 'income' else 'Gasto' }}</small>{% if due.movimiento_id %}<small>{{ 'Efectivo el' if due.scheduled_movement else 'Registrado el' }} {{ due.fecha_real }}{% if due.importe_real != due.importe %} · Previsto: {{ due.importe|euros }}{% endif %}</small>{% endif %}</div><b class="{{ 'finance-positive' if due.tipo == 'income' else 'finance-negative' }}">{{ '+' if due.tipo == 'income' else '−' }}{{ (due.importe_real if due.movimiento_id and due.importe_real is not none else due.importe)|euros }}</b>
+        {% if not due.movimiento_id %}<div class="finance-due-actions">{{ confirm_due(due) }}</div>{% endif %}
+      </div>
+    {% else %}<p class="finance-empty">No hay vencimientos para el periodo seleccionado.</p>{% endfor %}
+    </details>
+  </section>
+  {% endif %}
+  {% if active_tab == 'ahorros' %}
+  <section id="finance-goals" class="surface-card">
+    <h2 class="section-title">Objetivos de ahorro</h2><p class="auth-hint">«Ahorrado» es la suma del dinero que tienes en estos objetivos, incluido «Ahorros iniciales». Aportar o retirar mueve dinero entre disponible y ahorros; no crea ingresos ni gastos. Si la cifra es incorrecta, usa «Corregir importe ahorrado» para indicar lo que tienes realmente.</p>
+    <div class="finance-actions"><button type="button" class="finance-action-button" data-finance-open="finance-goal-dialog">+ Nuevo objetivo</button></div>
+    <dialog id="finance-goal-dialog" class="finance-action-dialog" aria-labelledby="finance-goal-title">{{ dialog_header('finance-goal-title','Nuevo objetivo de ahorro') }}<form method="POST" action="{{ url_for('finance.action',action='goal') }}" class="finance-form">{{ hidden_fields() }}<label>Nombre del objetivo<input name="nombre" required minlength="2" maxlength="100" placeholder="Viaje, fondo de emergencia…"></label><label>Objetivo (€)<input name="objetivo" type="number" step="0.01" min="0.01" required></label>{{ dialog_footer('Crear objetivo') }}</form></dialog>
+    {% for goal in finance.goals %}
+      <article class="finance-goal"><div class="finance-section-heading"><strong>{{ goal.nombre }}</strong><span>{{ goal.ahorrado|euros }} de {{ goal.objetivo|euros }}</span></div><progress value="{{ goal.ahorrado }}" max="{{ goal.objetivo }}" aria-label="Progreso de {{ goal.nombre }}"></progress>
+        <form method="POST" action="{{ url_for('finance.action', action='saving', item_id=goal.id) }}" class="finance-saving-form">{{ hidden_fields() }}<label>Operación<select name="direccion"><option value="deposit">Aportar</option><option value="withdraw">Retirar</option></select></label><label>Importe (€)<input name="importe" type="number" step="0.01" min="0.01" required></label><button type="submit" class="account-primary">Aplicar</button></form>
+        <details class="finance-editor"><summary>Corregir importe ahorrado</summary><form method="POST" action="{{ url_for('finance.action',action='set_saving',item_id=goal.id) }}" class="finance-form">{{ hidden_fields() }}<label>Importe ahorrado actual (€)<input name="ahorro_actual" type="number" min="0" step="0.01" value="{{ goal.ahorrado|euro_input }}" required></label><p class="auth-hint">Sustituye el importe actual de este objetivo, conservando el historial. No modifica tu saldo total ni registra un ingreso o un gasto.</p><button type="submit" class="account-primary">Actualizar ahorro</button></form></details>
+        <details class="finance-editor"><summary>Editar objetivo</summary><form method="POST" action="{{ url_for('finance.action', action='goal', item_id=goal.id) }}" class="finance-form">{{ hidden_fields() }}<label>Nombre del objetivo<input name="nombre" value="{{ goal.nombre }}" minlength="2" maxlength="100" required></label><label>Objetivo (€)<input name="objetivo" type="number" value="{{ goal.objetivo|euro_input }}" step="0.01" min="0.01" required></label><button type="submit" class="account-primary">Guardar objetivo</button></form><form method="POST" action="{{ url_for('finance.action', action='archive_goal', item_id=goal.id) }}">{{ hidden_fields() }}<button type="submit" class="text-link">Archivar objetivo vacío</button></form></details>
+      </article>
+    {% else %}<p class="finance-empty">Crea un objetivo para empezar a reservar ahorro.</p>{% endfor %}
+  </section>
+  {% endif %}
+  {% if active_tab == 'resumen' %}
+  <details id="finance-settings" class="surface-card finance-settings"><summary>Configuración de Finanzas</summary><form method="POST" action="{{ url_for('finance.action', action='settings') }}" class="finance-form">{{ hidden_fields() }}<label>Saldo inicial (€)<input name="saldo_inicial" type="number" step="0.01" value="{{ finance.settings.saldo_inicial|euro_input }}" required></label><label>Color de gastos en el calendario<input name="color" type="color" value="{{ finance.expense_color }}" required></label><label>Color de ingresos en el calendario<input name="color_ingresos" type="color" value="{{ finance.income_color }}" required></label><button type="submit" class="account-primary">Guardar configuración</button></form><p class="auth-hint">Saldo registrado = saldo inicial + ingresos − gastos. Las reservas de ahorro se descuentan solo del disponible.</p></details>
+  {% endif %}
+</div>
+<script>
+document.querySelectorAll('.finance-delete-form').forEach(form => form.addEventListener('submit', event => {
+  if (!confirm('¿Eliminar este movimiento? Si es recurrente, volverá a quedar pendiente de confirmar.')) event.preventDefault();
+}));
+</script>
+<script type="application/json" id="finance-category-data">{{ finance.finance_categories|tojson }}</script>
+<script src="{{ url_for('static',filename='js/finance.js') }}" defer></script>
+{% if active_tab == 'calendario' %}<script src="{{ url_for('static',filename='js/finance-calendar.js') }}" defer></script>{% endif %}
+{% endblock %}

@@ -460,6 +460,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Submit
     const form = modal.querySelector('#quick-event-form');
+    const recurrenceTemplate = document.getElementById('event-recurrence-template');
+    if (recurrenceTemplate) form.querySelector('#quick-error').before(recurrenceTemplate.content.cloneNode(true));
+    window.plannerSetupRecurrence(form);
     const allDayLabel = document.createElement('label');
     allDayLabel.className = 'all-day-toggle';
     const allDayInput = document.createElement('input');
@@ -488,6 +491,7 @@ document.addEventListener('DOMContentLoaded', function () {
     window.plannerLoadCategories();
     form.addEventListener('submit', function(e){
       e.preventDefault();
+      if (form.dataset.submitting) return;
       const fd = new FormData(form);
       const nombre = (fd.get('nombre') || '').trim();
       if (!nombre) {
@@ -508,7 +512,10 @@ document.addEventListener('DOMContentLoaded', function () {
       // Validación simple fecha fin >= inicio
       if (fecha_fin && fecha_fin < fecha_evento) { mostrarError('Fecha fin debe ser posterior'); return; }
 
-      const payload = { todo_el_dia: fd.has('todo_el_dia'), nombre, fecha_evento, hora_evento, fecha_fin: fecha_fin || null, hora_fin: hora_fin || null, descripcion, categoria_id: fd.get('categoria_id') || null };
+      const payload = { repeticion: window.plannerRecurrenceData(form), todo_el_dia: fd.has('todo_el_dia'), nombre, fecha_evento, hora_evento, fecha_fin: fecha_fin || null, hora_fin: hora_fin || null, descripcion, categoria_id: fd.get('categoria_id') || null };
+      form.dataset.submitting = '1';
+      const submit = form.querySelector('[type="submit"]');
+      submit.disabled = true;
       fetch('/api/eventos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -519,7 +526,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!res.ok) { mostrarError(res.body.error || 'Error creando evento'); return; }
         window.volverAlCalendario();
       })
-      .catch(err => { console.error(err); mostrarError('Error de red creando evento'); });
+      .catch(err => { console.error(err); mostrarError('Error de red creando evento'); })
+      .finally(() => { delete form.dataset.submitting; submit.disabled = false; });
     });
 
     function actualizarConteoEventosSemana() {
@@ -564,7 +572,7 @@ document.addEventListener('DOMContentLoaded', function () {
    * @param {Object} info - Información del evento de FullCalendar
    * @param {boolean} esResize - true si es un resize, false si es drag
    */
-  function actualizarEventoDesdeCalendario(info, esResize) {
+  async function actualizarEventoDesdeCalendario(info, esResize) {
     const event = info.event;
       const eventId = event.id;
       const isTarea = eventId.startsWith('t-');
@@ -634,6 +642,10 @@ document.addEventListener('DOMContentLoaded', function () {
       // NOTA: Se confía en datos "extendedProps" existentes; si el backend cambia
       // estructura la UI seguirá funcionando (gracia a valores por defecto).
 
+    if (!isTarea && event.extendedProps?.serie_id) {
+      payload.scope = await window.plannerChooseRecurrenceScope('guardar');
+      if (!payload.scope) { info.revert(); return; }
+    }
     // Enviar actualización al servidor
       fetch(endpoint, {
       method: 'PUT',
@@ -946,7 +958,7 @@ document.addEventListener('click', function (e) {
   // --- BOTÓN GUARDAR: Enviar cambios al servidor ---
   // Construye payload y envía PUT request. Ahora, tras guardar siempre recargamos la vista
   // para evitar estados inconsistentes en listados (petición del usuario).
-      saveBtn && saveBtn.addEventListener('click', () => {
+      saveBtn && saveBtn.addEventListener('click', async () => {
         // Limpiar errores previos al intentar guardar de nuevo
         const errorContainer = overlay.querySelector('#modal-errors');
         const errorList = overlay.querySelector('#modal-errors-list');
@@ -955,8 +967,11 @@ document.addEventListener('click', function (e) {
           errorList.innerHTML = '';
         }
         
+        const scope = form.dataset.seriesId ? await window.plannerChooseRecurrenceScope('guardar') : 'one';
+        if (!scope) return;
         const formData = new FormData(form);
         const payload = {
+          scope,
           todo_el_dia: formData.has('todo_el_dia'),
           nombre: formData.get('nombre') || '',
           descripcion: formData.get('descripcion') || '',
@@ -1007,10 +1022,22 @@ document.addEventListener('click', function (e) {
       });
 
       // --- BOTÓN ELIMINAR: Borrar elemento del servidor y DOM ---
-      deleteBtn && deleteBtn.addEventListener('click', () => {
+      deleteBtn && deleteBtn.addEventListener('click', async () => {
         const nombre = document.querySelector('#modal-form input[name="nombre"]')?.value || 'este elemento';
+        if (form.dataset.seriesId) {
+          const scope = await window.plannerChooseRecurrenceScope('eliminar');
+          if (scope) deleteItem(scope);
+          return;
+        }
         mostrarConfirmacionEliminarModal(id, nombre, type);
       });
+
+      function deleteItem(scope = 'one') {
+        const basePath = type === 'tarea' ? 'tareas' : 'eventos';
+        return fetch(`/${basePath}/${id}/eliminar`, {method: 'POST', body: new URLSearchParams({scope})})
+          .then(r => { if (!r.ok) throw new Error('No se pudo eliminar'); window.volverAlCalendario(); })
+          .catch(err => { console.error(err); showToast('No se pudo eliminar. Inténtalo de nuevo.', 'error'); });
+      }
       
       function mostrarConfirmacionEliminarModal(id, nombre, type) {
         // Crear overlay
@@ -1046,7 +1073,7 @@ document.addEventListener('click', function (e) {
               <div style="flex: 1;">
                 <h3 style="font-size: 1.125rem; font-weight: bold; color: #111827; margin-bottom: 0.5rem;">¿Eliminar ${typeLabel}?</h3>
                 <p style="font-size: 0.875rem; color: #4b5563;">
-                  Estás a punto de eliminar <strong>"${nombre}"</strong>. 
+                  Estás a punto de eliminar <strong class="delete-item-name"></strong>.
                   Esta acción no se puede deshacer.
                 </p>
               </div>
@@ -1080,6 +1107,7 @@ document.addEventListener('click', function (e) {
           </div>
         `;
         
+        overlay.querySelector('.delete-item-name').textContent = nombre;
         document.body.appendChild(overlay);
         
         // Agregar estilos de animación si no existen
@@ -1119,14 +1147,7 @@ document.addEventListener('click', function (e) {
         
         // Botón confirmar
         overlay.querySelector('#btn-confirmar-eliminar-modal').addEventListener('click', () => {
-          const basePath = type === 'tarea' ? 'tareas' : 'eventos';
-          fetch(`/${basePath}/${id}/eliminar`, { method: 'POST' })
-            .then(r => {
-              if (!r.ok) throw new Error('No se pudo eliminar');
-              return r.text();
-            })
-            .then(() => { window.volverAlCalendario(); })
-            .catch(err => { console.error(err); alert('Error al eliminar el elemento'); });
+          deleteItem();
         });
       }
 
