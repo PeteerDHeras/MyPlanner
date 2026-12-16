@@ -51,6 +51,34 @@ body #sidebar {
 #sidebar .sidebar-link > span:last-child { line-height: 1.3; }
 #sidebar .sidebar-link-main { font-size: 1rem; font-weight: 700; min-height: 50px; margin-bottom: 6px; }
 #sidebar .sidebar-link-main .material-symbols-outlined { font-size: 22px !important; }
+#sidebar .sidebar-link-disabled, #sidebar .sidebar-link-disabled:hover { display: flex; align-items: center; color: #78869c !important; background: transparent; box-shadow: none; cursor: default; }
+.sidebar-soon { display: block; font-size: .65rem; font-weight: 400; margin-top: 2px; color: #78869c; }
+.view-as-banner { position: sticky; top: 12px; z-index: 30; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 18px; margin-bottom: 20px; background: #fff7ed; border: 1px solid #fdba74; border-radius: 12px; color: #9a3412; }
+.view-as-banner strong, .view-as-banner span { display: block; font-size: .85rem; overflow-wrap: anywhere; }
+.view-as-banner span { font-size: .75rem; margin-top: 4px; }
+.view-as-banner button { border: 1px solid #c2410c; border-radius: 8px; padding: 8px 12px; background: white; color: #9a3412; font-size: .8rem; font-weight: 600; }
+.view-as-banner form { margin: 0; }
+.admin-view-as-action { display: inline-block; margin: 0 8px 0 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.admin-view-as-action .text-link { border: 0; background: transparent; padding: 4px 0; box-shadow: none; }
+.admin-users-search { margin-bottom: 16px; }
+.admin-users-search label { display: block; margin-bottom: 6px; color: #475569; font-size: .8rem; font-weight: 600; }
+.admin-users-search-field { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid #d7dfea; border-radius: 9px; background: white; }
+.admin-users-search-field .material-symbols-outlined { color: #64748b; font-size: 20px; }
+.admin-users-search-field input { width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #182238; font-size: .85rem; }
+.admin-users-search-field:focus-within { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.admin-users-search-field input:focus-visible { outline: none; box-shadow: none; }
+.admin-users-search p { color: #64748b; font-size: .75rem; margin: 7px 0 0; }
+.admin-user-email { display: block; color: #64748b; font-size: .72rem; font-weight: 400; overflow-wrap: anywhere; }
+#admin-users-table tr[hidden] { display: none; }
+body.item-modal-open { overflow: hidden; }
+#item-modal-overlay { z-index: 1200; width: 100%; height: 100vh; height: 100dvh; }
+#item-modal { max-width: min(768px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); min-height: 0; overflow: hidden; color: var(--planner-ink); text-align: left; }
+#item-modal .item-modal-body { min-height: 0; overscroll-behavior: contain; }
+#item-modal .item-modal-footer { flex-shrink: 0; }
+@media (max-width: 520px) {
+  #item-modal .item-modal-footer { flex-direction: row; flex-wrap: wrap; padding: 12px; }
+  #item-modal .item-modal-footer button { flex: 1; width: auto; font-size: .8rem; }
+}
 #sidebar .sidebar-account-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; }
 #sidebar .sidebar-account-link[aria-current="page"] { background: #383464; border-color: #a78bfa; color: white; }
 #sidebar .sidebar-account-link .material-symbols-outlined { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 22px; width: 22px; height: 22px; font-size: 21px; line-height: 1; }
@@ -210,6 +238,13 @@ input:disabled { background: #f1f5f9 !important; color: #64748b !important; }
 .categories-page { max-width: 1000px; margin-inline: auto; }
 .category-manage-link { display: inline-block; font-size: .72rem; margin-top: 6px; }
 .calendar-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.calendar-section-heading { flex-wrap: wrap; }
+.calendar-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.calendar-scale-control { display: flex; align-items: center; gap: 7px; color: #475569; font-size: .78rem; }
+.calendar-scale-control select { border: 1px solid #e2e8f0; border-radius: 8px; background-color: #fff; padding: 7px 28px 7px 9px; font-size: .78rem; color: #334155; }
+.app-content:has(.calendar-card) { max-width: none; }
+.calendar-viewport { width: 100%; min-width: 0; overflow-x: auto; padding-bottom: 4px; }
+.calendar-viewport #calendar { min-width: 460px; }
 .category-manager-button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; color: #475569; padding: 7px 11px; font-size: .78rem; font-weight: 600; }
 .category-manager-button .material-symbols-outlined { font-size: 19px; }
 .category-manager-button:hover { background: #eef2ff; color: #4f46e5; }

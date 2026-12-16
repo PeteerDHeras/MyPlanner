@@ -1,19 +1,19 @@
 <!-- Modal moderno con Tailwind CSS -->
-<div id="item-modal-overlay" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
-  <div id="item-modal" class="bg-white rounded-2xl w-full max-w-3xl shadow-2xl transform transition-all animate-slideUp max-h-[95vh] sm:max-h-[90vh] flex flex-col">
+<div id="item-modal-overlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+  <div id="item-modal" role="dialog" aria-modal="true" aria-labelledby="item-modal-title" tabindex="-1" class="bg-white rounded-2xl w-full max-w-3xl shadow-2xl transform transition-all animate-slideUp flex flex-col">
     <!-- Header del Modal -->
     <div class="bg-gradient-to-r {% if tipo == 'evento' %}from-blue-500 to-indigo-600{% else %}from-green-500 to-emerald-600{% endif %} text-white px-4 sm:px-6 py-3 sm:py-4 rounded-t-2xl flex justify-between items-center flex-shrink-0">
       <div class="flex items-center gap-2 sm:gap-3">
         <span class="material-symbols-outlined text-2xl sm:text-3xl">{% if tipo == 'evento' %}event{% else %}task{% endif %}</span>
-        <h5 class="text-lg sm:text-xl font-bold m-0">{% if tipo == 'evento' %}Detalles del Evento{% else %}Detalles de la Tarea{% endif %}</h5>
+        <h5 id="item-modal-title" class="text-lg sm:text-xl font-bold m-0">{% if tipo == 'evento' %}Detalles del Evento{% else %}Detalles de la Tarea{% endif %}</h5>
       </div>
-      <button id="modal-close" type="button" class="text-white hover:bg-white hover:bg-opacity-20 rounded-full p-1.5 sm:p-2 transition duration-200" aria-label="Close">
+      <button id="modal-close" type="button" class="text-white hover:bg-white hover:bg-opacity-20 rounded-full p-1.5 sm:p-2 transition duration-200" aria-label="Cerrar detalles">
         <span class="material-symbols-outlined text-xl sm:text-2xl">close</span>
       </button>
     </div>
 
     <!-- Body del Modal -->
-    <div class="p-4 sm:p-6 overflow-y-auto flex-1">
+    <div class="item-modal-body p-4 sm:p-6 overflow-y-auto flex-1">
       <!-- Área de errores (oculta por defecto) -->
       <div id="modal-errors" class="hidden bg-red-50 border-l-4 border-red-500 p-4 mb-4 rounded">
         <div class="flex items-start">
@@ -161,7 +161,7 @@
     </div>
 
     <!-- Footer con botones -->
-    <div class="bg-gray-50 px-4 sm:px-6 py-4 rounded-b-2xl flex flex-col sm:flex-row justify-end gap-2 sm:gap-3 border-t border-gray-200">
+    <div class="item-modal-footer bg-gray-50 px-4 sm:px-6 py-4 rounded-b-2xl flex flex-col sm:flex-row justify-end gap-2 sm:gap-3 border-t border-gray-200">
       <button 
         type="button" 
         id="modal-save" 

@@ -31,7 +31,7 @@
 
 </head>
 
-<body class="bg-light text-light" data-user-id="{{ session.get('user_id', 'guest') }}">
+<body class="bg-light text-light" data-user-id="{{ session.get('user_id', 'guest') }}" data-view-as="{{ 'true' if session.get('view_as_admin') else 'false' }}">
 
 
     <!-- Responsive Sidebar & Hamburger -->
@@ -74,6 +74,12 @@
                                 <span class="material-symbols-outlined me-2" style="font-size: 18px; vertical-align: middle;">checklist</span>
                                 <span>Tareas</span>
                             </a>
+                        </li>
+                        <li class="nav-item mb-1">
+                            <span class="nav-link sidebar-link sidebar-link-disabled" aria-disabled="true">
+                                <span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
+                                <span>Finanzas <small class="sidebar-soon">Próximamente</small></span>
+                            </span>
                         </li>
                     </ul>
                 </nav>
@@ -124,6 +130,15 @@
         <main class="app-main">
             <div class="app-content">
                 {% if dev_mode %}<div class="dev-banner">Desarrollo local · datos independientes de Render</div>{% endif %}
+                {% if session.get('view_as_admin') %}
+                <div class="view-as-banner" role="status">
+                    <div><strong>Viendo como {{ session.get('nombre') }}</strong><span>{{ session.get('email') }} · Solo consulta</span></div>
+                    <form method="POST" action="{{ url_for('stop_view_as') }}" data-view-as-return>
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit">Volver a mi cuenta</button>
+                    </form>
+                </div>
+                {% endif %}
                 {% block content %}{% endblock %}
             </div>
         </main>
@@ -190,7 +205,7 @@
         });
         
         // Cerrar sidebar al hacer click en un enlace en móvil
-        document.querySelectorAll('.sidebar-link, .sidebar-account-link').forEach(function(link){
+        document.querySelectorAll('.sidebar-link:not([aria-disabled="true"]), .sidebar-account-link').forEach(function(link){
             link.addEventListener('click', function() {
                 if (window.innerWidth < 768) {
                     closeSidebar();

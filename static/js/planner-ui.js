@@ -4,8 +4,28 @@ window.plannerCalendarState = function () {
   catch (_) { return {}; }
 };
 window.plannerSaveCalendar = function (view, date) {
-  try { localStorage.setItem('myplanner.calendar.' + document.body.dataset.userId, JSON.stringify({view, date})); }
+  try { localStorage.setItem('myplanner.calendar.' + document.body.dataset.userId, JSON.stringify({...window.plannerCalendarState(), view, date})); }
   catch (_) { /* El calendario sigue funcionando si el navegador bloquea el almacenamiento. */ }
+};
+window.plannerCalendarScale = function(value = window.plannerCalendarState().scale) {
+  return [75, 90, 100, 110, 125, 150].includes(Number(value)) ? Number(value) : 100;
+};
+window.plannerSaveCalendarScale = function(value) {
+  const scale = window.plannerCalendarScale(value);
+  try { localStorage.setItem('myplanner.calendar.' + document.body.dataset.userId, JSON.stringify({...window.plannerCalendarState(), scale})); }
+  catch (_) { /* La escala sigue funcionando sin almacenamiento. */ }
+  return scale;
+};
+window.plannerCalendarHeight = height => Math.round(Math.max(420, Math.min(1600, height * .74)));
+window.plannerIsReadOnly = () => document.body.dataset.viewAs === 'true';
+window.plannerApplyReadOnly = function(root = document) {
+  if (!window.plannerIsReadOnly()) return;
+  root.querySelectorAll('form').forEach(form => {
+    if (form.hasAttribute('data-view-as-return') || form.getAttribute('method')?.toLowerCase() === 'get') return;
+    form.querySelectorAll('input, textarea, select, button').forEach(control => { control.disabled = true; });
+  });
+  root.querySelectorAll('.tarea-checkbox').forEach(control => { control.disabled = true; });
+  root.querySelectorAll('.category-picker-trigger').forEach(control => { control.disabled = true; });
 };
 window.volverAlCalendario = function () {
   if (window.location.pathname === '/dashboard') {
@@ -40,5 +60,6 @@ window.plannerSetupAllDay = function (form) {
 if (typeof document.addEventListener === 'function') {
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('form').forEach(window.plannerSetupAllDay);
+    window.plannerApplyReadOnly();
   });
 }

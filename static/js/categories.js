@@ -128,6 +128,7 @@
     const response = await fetch('/categorias?fragment=1');
     if (!response.ok || response.redirected) throw new Error('No se pudieron cargar las categorías. Recarga la página para volver a intentarlo.');
     dialog.querySelector('.category-dialog-body').innerHTML = await response.text();
+    window.plannerApplyReadOnly?.(dialog);
     dialog.querySelector('input[placeholder="Nueva categoría"]')?.focus();
   }
 
