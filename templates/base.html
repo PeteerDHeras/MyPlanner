@@ -76,17 +76,10 @@
                             </a>
                         </li>
                         <li class="nav-item mb-1">
-                            {% if finance_enabled %}
                             <a href="{{ url_for('finance.index') }}" class="nav-link sidebar-link" {% if request.blueprint == 'finance' %}aria-current="page"{% endif %}>
                                 <span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
-                                <span>Finanzas{% if dev_mode %} <small class="sidebar-soon">Prueba local</small>{% endif %}</span>
+                                <span>Finanzas</span>
                             </a>
-                            {% else %}
-                            <span class="nav-link sidebar-link sidebar-link-disabled" aria-disabled="true">
-                                <span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
-                                <span>Finanzas <small class="sidebar-soon">Próximamente</small></span>
-                            </span>
-                            {% endif %}
                         </li>
                     </ul>
                 </nav>

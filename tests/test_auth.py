@@ -82,6 +82,7 @@ def create_database():
     import dev_database
     connection = sqlite3.connect(':memory:', check_same_thread=False, detect_types=sqlite3.PARSE_DECLTYPES)
     connection.executescript((Path(__file__).resolve().parents[1] / 'sql/dev_schema.sql').read_text(encoding='utf-8'))
+    connection.executescript((Path(__file__).resolve().parents[1] / 'sql/dev_finance_schema.sql').read_text(encoding='utf-8'))
     return connection
 
 

@@ -30,8 +30,6 @@ def main():
     for key in ('SECRET_KEY','DB_HOST','DB_USER','DB_PASSWORD','DB_NAME'):
         if not os.getenv(key):
             errors.append('Falta '+key+'.')
-    if os.getenv('FINANCE_ENABLED','0') not in ('0','1'):
-        errors.append('FINANCE_ENABLED debe ser 0 o 1.')
     try:
         ZoneInfo(os.getenv('APP_TIMEZONE') or 'Europe/Madrid')
     except (ZoneInfoNotFoundError,ValueError):
@@ -43,7 +41,6 @@ def main():
         print('\n'.join(errors))
         return 1
     print('Configuración de producción válida. No se muestran credenciales.')
-    print('Finanzas: '+('activada explícitamente' if os.getenv('FINANCE_ENABLED')=='1' else 'desactivada'))
     if not args.database:
         print('No se ha conectado con TiDB. Para comprobar estructura: --database.')
         return 0

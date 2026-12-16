@@ -47,7 +47,7 @@
 {% macro dialog_header(id,title) %}<header><h2 id="{{ id }}">{{ title }}</h2><button type="button" data-finance-close aria-label="Cerrar formulario">×</button></header>{% endmacro %}
 {% macro dialog_footer(label) %}<div class="finance-dialog-footer"><button type="button" data-finance-close class="text-link">Cancelar</button><button type="submit" class="account-primary">{{ label }}</button></div>{% endmacro %}
 <div class="finance-page" data-finance-tab="{{ active_tab }}" data-finance-new="{{ new_action }}">
-  <header class="page-header"><div><p class="page-eyebrow">TU ECONOMÍA, A TU RITMO</p><h1 class="page-title">Finanzas</h1><p class="page-description">Ingresos, gastos, suscripciones y objetivos de ahorro.</p></div>{% if dev_mode %}<span class="finance-local-badge">Prototipo · Solo local</span>{% endif %}</header>
+  <header class="page-header"><div><p class="page-eyebrow">TU ECONOMÍA, A TU RITMO</p><h1 class="page-title">Finanzas</h1><p class="page-description">Ingresos, gastos, suscripciones y objetivos de ahorro.</p></div></header>
   <p class="auth-hint">Registra tus movimientos manualmente. Un aviso en el calendario no registra un gasto ni realiza un cobro.</p>
   <nav class="finance-tabs" aria-label="Secciones de finanzas">
     {% for key,label,icon in [('resumen','Resumen','space_dashboard'),('movimientos','Movimientos','swap_horiz'),('calendario','Calendario','calendar_month'),('suscripciones','Recurrentes','event_repeat'),('presupuestos','Presupuestos','donut_small'),('ahorros','Ahorros','savings')] %}

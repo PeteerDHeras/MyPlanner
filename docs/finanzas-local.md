@@ -1,4 +1,4 @@
-# Finanzas: prototipo de desarrollo local
+# Finanzas
 
 Disponible en `http://127.0.0.1:5100/finanzas` después de arrancar `dev.py` e iniciar sesión. Se trabaja en euros y con datos SQLite separados por usuario.
 
@@ -22,7 +22,7 @@ El corte es diario: los movimientos guardan fecha, sin hora. Se vuelve a calcula
 
 ## Cómo empezar
 
-El Panel Principal incluye «Tu dinero de un vistazo», una fila propia encima del calendario que conserva el resumen semanal. Muestra disponible, ahorro reservado y total pendiente de hoy a dentro de 30 días, con los tres próximos vencimientos y un aviso de vencidos de los últimos 31 días. Los pendientes todavía no están descontados del disponible. Incluye enlaces a Finanzas y a la lista completa; si no hay configuración inicial, ofrece el enlace para empezar. Este resumen también permanece exclusivo de dev y respeta «Ver como usuario».
+El Panel Principal incluye «Tu dinero de un vistazo», una fila propia encima del calendario que conserva el resumen semanal. Muestra disponible, ahorro reservado y total pendiente de hoy a dentro de 30 días, con los tres próximos vencimientos y un aviso de vencidos de los últimos 31 días. Los pendientes todavía no están descontados del disponible. Incluye enlaces a Finanzas y a la lista completa; si no hay configuración inicial, ofrece el enlace para empezar. Este resumen está disponible también en producción y respeta «Ver como usuario».
 
 «Tu punto de partida» aparece en una cuenta sin configuración ni movimientos previos. Hay que separar el dinero disponible de los ahorros: por ejemplo, 1.200 € disponibles y 500 € ahorrados producen un saldo inicial total de 1.700 €, una reserva de 500 € y un disponible de 1.200 €. Estos importes no se registran como ingresos del mes. Guardar de nuevo la misma configuración inicial se rechaza para evitar duplicar las reservas.
 
@@ -75,19 +75,19 @@ El calendario exclusivo de Finanzas muestra movimientos manuales y recurrentes p
 
 ## Aislamiento
 
-En local, las rutas exigen `MYPLANNER_DEV=1` y `FLASK_ENV=development`, valores establecidos por `dev.py`. Por petición posterior de preparar PROD, también se permite la activación explícita con `FLASK_ENV=production`, `MYPLANNER_DEV=0` y `FINANCE_ENABLED=1`, después de aplicar y comprobar las migraciones. Fuera de esos dos modos devuelven 404. El modo de conexión sigue separado: SQLite local y TiDB en producción. La fecha financiera utiliza `APP_TIMEZONE=Europe/Madrid` por defecto.
+Finanzas forma parte normal de la aplicación para las cuentas autenticadas, sin variable ni botón de activación. El modo de conexión sigue separado: SQLite local mediante `dev.py` y TiDB en producción con `MYPLANNER_DEV=0`. La fecha financiera utiliza `APP_TIMEZONE=Europe/Madrid` por defecto.
 
 Las tablas se crean automáticamente mediante `sql/dev_finance_schema.sql` en `.dev/myplanner.sqlite`. Ese fichero no es una migración de TiDB y no debe ejecutarse allí. No se han publicado estos cambios en GitHub ni desplegado en Render durante esta tanda.
 
-El usuario confirmó haber preparado TiDB tras recibir `sql/006_finanzas_tidb.sql`; no se ha verificado remotamente. La ampliación de categorías, presupuestos e inicio requiere además [007_categorias_presupuestos_finanzas_tidb.sql](../sql/007_categorias_presupuestos_finanzas_tidb.sql), **pendiente de aplicación**, después de 006. Ejecutar sus sentencias en orden y después las filas que devuelva `sql_pendiente` para añadir las relaciones faltantes. Conserva los movimientos e importes. Tener esas tablas en TiDB no cambia el bloqueo del módulo fuera de dev ni despliega Finanzas.
+El usuario confirmó haber aplicado todos los scripts de TiDB 004–008; no se ha verificado remotamente. La ampliación de categorías, presupuestos e inicio corresponde a [007_categorias_presupuestos_finanzas_tidb.sql](../sql/007_categorias_presupuestos_finanzas_tidb.sql), después de 006, incluidas las filas de `sql_pendiente`. Conserva los movimientos e importes. Tener esas tablas en TiDB no publica el código en Render.
 
-Los ingresos/gastos recurrentes requieren después [008_movimientos_recurrentes_finanzas_tidb.sql](../sql/008_movimientos_recurrentes_finanzas_tidb.sql), también **pendiente de aplicación**. Añade el tipo a reglas y vencimientos, manteniendo las antiguas como gastos, y la categoría de calendario de ingresos al perfil. Ejecutar la relación que devuelva `sql_pendiente`. SQLite se actualiza al arrancar: amplía el CHECK de frecuencias copiando la tabla dentro de un savepoint y conserva IDs, pagos y relaciones; esta reconstrucción no es necesaria ni se debe ejecutar en TiDB.
+Los ingresos/gastos recurrentes corresponden a [008_movimientos_recurrentes_finanzas_tidb.sql](../sql/008_movimientos_recurrentes_finanzas_tidb.sql), después de 007. Añade el tipo a reglas y vencimientos, manteniendo las antiguas como gastos, y la categoría de calendario de ingresos al perfil, incluida la relación de `sql_pendiente`. SQLite se actualiza al arrancar: amplía el CHECK de frecuencias copiando la tabla dentro de un savepoint y conserva IDs, pagos y relaciones; esta reconstrucción no es necesaria ni se debe ejecutar en TiDB.
 
 «Ver como usuario» permite consultar Finanzas, pero mantiene bloqueadas las modificaciones. Todas las acciones comprueban el propietario y exigen CSRF.
 
 No se han conectado bancos, pasarelas ni servicios externos: registrar o marcar un movimiento no mueve dinero. El prototipo no hace cargos reales ni utiliza una API de IA.
 
-El orden de SQL, diagnóstico y activación en Render están en [produccion.md](produccion.md). La preparación no ha publicado los cambios ni activado el módulo en Render. El usuario confirmó 006; 005 no tiene confirmación y 007/008 continúan pendientes. El diagnóstico es de solo lectura y muestra los objetos que faltan.
+El orden de SQL, diagnóstico y despliegue en Render están en [produccion.md](produccion.md). Con los scripts confirmados, queda publicar y desplegar el código. El diagnóstico es de solo lectura y muestra los objetos que faltan.
 
 ## Pruebas
 
@@ -112,7 +112,7 @@ La retirada se verificó sobre una copia temporal conservando los registros ante
 
 `tests/test_finance_effective_dates.py` añade tres regresiones para movimientos de ayer, hoy y futuro, cambio de fecha efectiva, presupuestos, previsión, ahorro disponible y confirmaciones recurrentes futuras sin duplicados. El total pasa a 107 pruebas Python correctas. Se verificó en la cuenta local que el gasto existente del 23 de diciembre aparece programado sin restarse al saldo actual. Esta corrección no cambia el esquema ni requiere otra migración SQL.
 
-`tests/test_finance_calendar.py` añade siete pruebas de aislamiento del calendario, filtros, confirmaciones sin duplicados, activación PROD explícita y fecha de Madrid al cruzar medianoche UTC. `tests/test_production.py` comprueba el pool TiDB con TLS y sin seleccionar SQLite, y el diagnóstico de configuración sin conexión ni contraseñas en pantalla. Total actual: 116 pruebas Python correctas. Se revisó el calendario, sus filtros y el enlace a edición en escritorio y móvil; no se modificaron los movimientos del usuario.
+`tests/test_finance_calendar.py` añade siete pruebas de aislamiento del calendario, filtros, confirmaciones sin duplicados, disponibilidad en PROD y fecha de Madrid al cruzar medianoche UTC. `tests/test_production.py` comprueba el pool TiDB con TLS y sin seleccionar SQLite, y el diagnóstico de configuración sin conexión ni contraseñas en pantalla. Total actual: 116 pruebas Python correctas. Se revisó el calendario, sus filtros y el enlace a edición en escritorio y móvil; no se modificaron los movimientos del usuario.
 
 `tests/test_finance_periods.py` aporta ocho casos de pestañas y periodos: años bisiestos, límites inclusivos, rangos inválidos, totales por año/trimestre, presupuestos mensuales independientes, aislamiento, vencimientos y conservación del contexto tras guardar. Se verificaron las cinco pestañas en navegador, junto con la vista anual, trimestre, rango personalizado y últimos 90 días; la distribución se revisó también a 390 px de ancho. La demo utilizada en esa revisión se ha retirado posteriormente a petición del usuario.
 

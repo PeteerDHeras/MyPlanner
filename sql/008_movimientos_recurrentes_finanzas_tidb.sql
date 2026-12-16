@@ -1,6 +1,6 @@
 -- TiDB/MySQL. Aplicar DESPUÉS de 007_categorias_presupuestos_finanzas_tidb.sql.
 -- Ejecutar las sentencias en orden. Conserva suscripciones, movimientos y saldos.
--- Este esquema no activa Finanzas en Render; requiere el flag de despliegue.
+-- Este esquema no publica código: los cambios llegan a Render con el despliegue.
 USE myplanner_db;
 
 -- Las suscripciones y vencimientos anteriores se conservan como gastos.

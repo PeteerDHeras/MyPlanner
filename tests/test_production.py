@@ -12,7 +12,7 @@ from scripts import check_production
 
 class ProductionDatabaseTests(unittest.TestCase):
     def test_preflight_validates_without_database_and_rejects_sqlite_or_unknown_timezone(self):
-        flags = dict(FLASK_ENV='production',MYPLANNER_DEV='0',FINANCE_ENABLED='0',APP_TIMEZONE='Europe/Madrid',
+        flags = dict(FLASK_ENV='production',MYPLANNER_DEV='0',APP_TIMEZONE='Europe/Madrid',
                      SECRET_KEY='test-secret-key',DB_HOST='example.tidbcloud.com',DB_USER='test',
                      DB_PASSWORD='never-print-this-password',DB_NAME='myplanner_db',
                      GOOGLE_CLIENT_ID='',GOOGLE_CLIENT_SECRET='',GOOGLE_REDIRECT_URI='')

@@ -13,8 +13,6 @@ def text_color(color):
 
 
 def events(owner, start, end, kind='all'):
-    if not store.enabled():
-        raise ValueError('Finanzas no está habilitada.')
     start,end = as_date(start),as_date(end)
     if kind not in ('all','income','expense') or end<=start or (end-start).days>732:
         raise ValueError('Selecciona un tipo válido y un rango de hasta dos años.')

@@ -1,4 +1,4 @@
-"""Calendario financiero aislado, activación PROD explícita y fecha de Madrid."""
+"""Calendario financiero aislado, disponible en PROD, y fecha de Madrid."""
 from datetime import date, datetime, timedelta, timezone
 import os
 import unittest
@@ -66,20 +66,17 @@ class FinanceCalendarTests(unittest.TestCase):
         self.client.get('/logout')
         self.assertEqual(self.calendar().status_code,302)
 
-    def test_production_requires_explicit_flag_and_never_uses_dev_mode(self):
-        for flags,expected in [({'MYPLANNER_DEV':'0','FLASK_ENV':'production','FINANCE_ENABLED':'0'},404),
-                               ({'MYPLANNER_DEV':'0','FLASK_ENV':'development','FINANCE_ENABLED':'1'},404),
-                               ({'MYPLANNER_DEV':'1','FLASK_ENV':'production','FINANCE_ENABLED':'1'},404),
-                               ({'MYPLANNER_DEV':'0','FLASK_ENV':'production','FINANCE_ENABLED':'1'},200)]:
-            with self.subTest(flags=flags),patch.dict(os.environ,flags),patch.dict(application.app.config,{'MYPLANNER_DEV':False}):
-                # El adaptador de conexión sigue siendo el SQLite temporal del test.
-                response = self.client.get('/finanzas?pestana=calendario')
-                self.assertEqual(response.status_code,expected)
-                self.assertEqual(self.calendar().status_code,expected)
-                if expected==200:
-                    html = response.get_data(as_text=True)
-                    self.assertNotIn('Prototipo · Solo local',html)
-                    self.assertIn('id="finance-calendar"',html)
+    def test_production_calendar_is_available_without_activation_setting(self):
+        with patch.dict(os.environ,{'MYPLANNER_DEV':'0','FLASK_ENV':'production'}),\
+             patch.dict(application.app.config,{'MYPLANNER_DEV':False}):
+            # La conexión sigue siendo la base temporal del test, sin TiDB real.
+            self.action('entry',tipo='expense',concepto='Gasto en producción',importe='5',fecha=str(date.today()))
+            response = self.client.get('/finanzas?pestana=calendario')
+            self.assertEqual(response.status_code,200)
+            html = response.get_data(as_text=True)
+            self.assertNotIn('Prototipo · Solo local',html)
+            self.assertIn('id="finance-calendar"',html)
+            self.assertEqual(self.calendar().get_json()[0]['extendedProps']['concepto'],'Gasto en producción')
 
     def test_view_as_calendar_uses_target_account_and_stays_read_only(self):
         self.action('entry',tipo='income',concepto='Admin privado',importe='100',fecha=str(date.today()))

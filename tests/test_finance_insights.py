@@ -200,10 +200,11 @@ class FinanceInsightsTests(unittest.TestCase):
         self.action('stop_subscription',subscription)
         self.assertIsNone(store.overview(self.user['id'],date.today().strftime('%Y-%m'))['subscriptions'][0]['next_due'])
 
-    def test_new_endpoints_keep_dev_gate_csrf_and_read_only_preview(self):
+    def test_production_endpoints_keep_csrf_and_read_only_preview(self):
         self.assertEqual(self.client.post('/finanzas/accion/category',data={}).status_code,400)
-        with patch.dict(os.environ,{'FLASK_ENV':'production'}):
-            self.assertEqual(self.client.get('/finanzas/categorias').status_code,404)
+        with patch.dict(os.environ,{'FLASK_ENV':'production','MYPLANNER_DEV':'0'}):
+            self.assertEqual(self.client.get('/finanzas/categorias').status_code,200)
+            self.assertEqual(self.client.post('/finanzas/accion/category',data={}).status_code,400)
         target = self.create_account(email='other@example.com')
         self.database.execute('UPDATE usuario SET rol=3 WHERE id=?',(self.user['id'],))
         self.database.commit()

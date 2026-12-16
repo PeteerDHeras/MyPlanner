@@ -11,7 +11,7 @@
 
 ## Alcance actual de Finanzas
 
-- Finanzas continúa desactivada por defecto fuera de dev. Preparar su esquema en TiDB no autoriza a desplegarla; la preparación de activación en PROD se autorizó el 17 de diciembre, como se indica abajo.
-- El usuario ha confirmado que ha dejado preparada la base de TiDB después de recibir `sql/006_finanzas_tidb.sql`. Es una confirmación del usuario, no una verificación remota del esquema.
-- Posteriormente, el 17 de diciembre, el usuario confirmó que todos los scripts de TiDB están aplicados y pidió la guía de variables de Render. 004–008 quedan confirmados por el usuario; no se ha verificado el esquema remotamente desde aquí.
-- El 17 de diciembre el usuario ha pedido preparar todo para PROD y un calendario exclusivo de Finanzas. Esto autoriza preparar código, migraciones y activación mediante `FINANCE_ENABLED=1`, con el módulo desactivado por defecto fuera de dev. No se ha autorizado todavía publicar o desplegar esta tanda; no ejecutar SQL remoto ni subir datos de SQLite.
+- El 17 de diciembre el usuario aclaró que Finanzas debe formar parte normal de la aplicación al publicar en PROD, sin variable ni botón para activar/desactivar el módulo. Se ha retirado el bloqueo por entorno y la configuración de activación.
+- El usuario confirmó que todos los scripts de TiDB 004–008 están aplicados. Es una confirmación del usuario, no una verificación remota del esquema.
+- Desarrollo conserva SQLite local y producción TiDB. No subir datos de SQLite ni ejecutar SQL remoto como parte de las pruebas.
+- La tanda sigue local, pendiente de publicación en la rama que despliega Render. El usuario está confirmando los pasos restantes; no confundir una pregunta de confirmación con una orden de publicar.

@@ -1,8 +1,8 @@
-"""Finanzas: desarrollo local o activación explícita de producción tras migrar."""
+"""Finanzas: movimientos y planificación de cada cuenta autenticada."""
 from datetime import date
 from decimal import Decimal
 
-from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
 
 from auth_utils import csrf_protected
 import finance_store as store
@@ -14,15 +14,6 @@ from finance_clock import today
 
 def register_finance(app, login_required):
     bp = Blueprint('finance', __name__, url_prefix='/finanzas')
-
-    @bp.before_request
-    def require_finance():
-        if not store.enabled():
-            abort(404)
-
-    @app.context_processor
-    def finance_context():
-        return dict(finance_enabled=store.enabled())
 
     app.add_template_filter(store.euro, 'euros')
     app.add_template_filter(lambda amount: format(Decimal(amount) / 100, '.2f'), 'euro_input')

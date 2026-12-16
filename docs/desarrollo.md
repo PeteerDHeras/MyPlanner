@@ -19,11 +19,11 @@ La franja «Desarrollo local» permite distinguirlo de Render. El servidor recar
 
 Cada modificación de esquema debe incluir tanto SQLite local como su migración numerada para TiDB en `sql/`, incluso para funcionalidades todavía en dev. Hay que mantener los datos existentes, diferenciar los scripts de cada motor y comunicar cuáles deben ejecutarse antes de publicar.
 
-El usuario ha confirmado que TiDB ha quedado preparada tras recibir `sql/006_finanzas_tidb.sql`. Finanzas continúa habilitada exclusivamente en dev; tener el esquema preparado no cambia su disponibilidad en producción. Las siguientes modificaciones de tablas o columnas deben incluir también su actualización para TiDB.
+El usuario ha confirmado que todos los scripts de TiDB 004–008 están aplicados. Finanzas forma parte normal de la aplicación; queda publicar el código para que Render la despliegue. Las siguientes modificaciones de tablas o columnas deben incluir también su actualización para TiDB.
 
-La ampliación actual de categorías financieras, presupuestos e inicio con ahorros incluye `sql/007_categorias_presupuestos_finanzas_tidb.sql`, pendiente de aplicar después de 006. Ejecutar las sentencias en orden y las relaciones que devuelva su consulta `sql_pendiente`. SQLite se actualiza al arrancar `dev.py`, conservando los datos existentes. No ejecutar el esquema `dev_finance_schema.sql` en TiDB.
+La ampliación de categorías financieras, presupuestos e inicio con ahorros incluye `sql/007_categorias_presupuestos_finanzas_tidb.sql`, después de 006, incluidas las relaciones de `sql_pendiente`. SQLite se actualiza al arrancar `dev.py`, conservando los datos existentes. No ejecutar el esquema `dev_finance_schema.sql` en TiDB.
 
-Los ingresos/gastos recurrentes añaden `sql/008_movimientos_recurrentes_finanzas_tidb.sql`, pendiente después de 007. Ejecutar también la relación devuelta en `sql_pendiente`. En SQLite se amplía el CHECK de frecuencias mediante copia de tabla en un savepoint, conservando claves y pagos; TiDB no necesita esa reconstrucción. No se ha ejecutado el script contra TiDB ni se ha activado Finanzas en producción.
+Los ingresos/gastos recurrentes añaden `sql/008_movimientos_recurrentes_finanzas_tidb.sql`, después de 007, incluida la relación de `sql_pendiente`. En SQLite se amplía el CHECK de frecuencias mediante copia de tabla en un savepoint, conservando claves y pagos; TiDB no necesita esa reconstrucción. La aplicación en TiDB está confirmada por el usuario, sin ejecución remota desde aquí.
 
 ## Google en local
 
@@ -45,9 +45,9 @@ Añadir el ID y secreto del cliente en `.env.dev` como `GOOGLE_CLIENT_ID` y `GOO
 - Categorías se gestiona en un popup desde el calendario o los formularios, con selectores que muestran nombre y color sin perder los datos del formulario.
 - Escala del calendario del 75 % al 150 %, guardada por usuario y navegador. La altura se adapta a la pantalla y permite desplazamiento horizontal al ampliar en espacios estrechos.
 - El popup de consulta y edición aparece por encima del panel lateral, con cabecera y acciones visibles y desplazamiento interno en pantallas pequeñas.
-- «Finanzas · Próximamente» sigue siendo un label gris deshabilitado fuera de dev. En local aparece «Finanzas · Prueba local» y abre el prototipo descrito en [Finanzas local](finanzas-local.md).
-- En dev, el Panel Principal muestra también un resumen financiero encima del calendario: disponible, ahorro reservado, pagos pendientes a 30 días, tres próximos vencimientos y aviso de vencidos recientes. Sin configurar, ofrece un enlace al inicio financiero. No requiere otra migración SQL.
-- Finanzas se organiza en cinco pestañas, con consulta por mes, trimestre, año, últimos 90 días o rango personalizado. Los filtros y la pestaña viajan en la URL y se conservan al guardar. Presupuestos tiene su mes propio; saldo y reservas muestran la situación actual. No requiere otra migración SQL.
+- Finanzas es una sección funcional en dev y producción, descrita en [Finanzas](finanzas-local.md), sin activación opcional.
+- El Panel Principal muestra también un resumen financiero encima del calendario: disponible, ahorro reservado, pagos pendientes a 30 días, tres próximos vencimientos y aviso de vencidos recientes. Sin configurar, ofrece un enlace al inicio financiero. No requiere otra migración SQL.
+- Finanzas se organiza en seis pestañas, incluido su calendario independiente, con consulta por mes, trimestre, año, últimos 90 días o rango personalizado. Los filtros y la pestaña viajan en la URL y se conservan al guardar. Presupuestos tiene su mes propio; saldo y reservas muestran la situación actual. No requiere otra migración SQL.
 - Eventos semanales con varios días, final opcional y elección de una sesión o esta y las siguientes al guardar/eliminar. Las fechas representan la hora local del calendario; no se convierten en incrementos UTC de 168 horas.
 - Guía de integración del asistente de IA: [asistente-ia.md](asistente-ia.md). No hay llamadas de pago ni un chat conectado todavía.
 - Administradores: Ajustes → Panel de administración → Usuarios → «Ver como usuario». Muestra los datos y permisos de esa cuenta en modo de solo consulta, con un aviso y «Volver a mi cuenta». Se comprueba la sesión y el rol del administrador en cada acceso; no se cambia ni se cierra la sesión del usuario seleccionado. Los cambios se rechazan también en el servidor. Esta mejora no requiere otra migración SQL.
@@ -66,6 +66,6 @@ Las pruebas usan SQLite temporal y simulan Google. No conectan con TiDB ni ejecu
 
 ## Pasar a Render después de revisar dev
 
-La petición posterior de preparar PROD queda recogida en [produccion.md](produccion.md), con diagnóstico SQL, scripts y orden, variables de Render y verificación. Ejecutar 004/005 si faltan; 006 está confirmado por el usuario; 007 y 008 siguen pendientes de confirmación. El calendario financiero no necesita otra migración.
+La preparación de PROD queda recogida en [produccion.md](produccion.md), con diagnóstico SQL, scripts y orden, variables de Render y verificación. Todos los scripts 004–008 están confirmados por el usuario. El calendario financiero no necesita otra migración.
 
-Finanzas se habilita localmente con `dev.py` y en producción solo con `FLASK_ENV=production`, `MYPLANNER_DEV=0` y `FINANCE_ENABLED=1`. Se ha preparado esa activación, pero no se ha publicado ni desplegado esta tanda. Render usa el Procfile con un worker y cuatro hilos; las credenciales y redirección Google existentes se conservan.
+Finanzas está disponible al iniciar sesión, sin variable de activación. En local se usa `dev.py`; Render utiliza `FLASK_ENV=production`, `MYPLANNER_DEV=0` y el Procfile con un worker y cuatro hilos. Esta tanda sigue sin publicar ni desplegar. Las credenciales y redirección Google existentes se conservan.

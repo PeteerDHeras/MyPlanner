@@ -22,7 +22,7 @@ Se han vuelto a ejecutar las pruebas para preparar este informe.
 | [test_production.py](../tests/test_production.py) | 2 | Todas correctas |
 | **Total** | **116** | **0 fallos y 0 errores** |
 
-La ejecución completa de Python ha durado **24,415 segundos** en este equipo. La duración puede variar entre ejecuciones. Entorno usado: Python 3.13.17 y Node.js 24.17.0, en Windows.
+La ejecución completa de Python ha durado **24,901 segundos** en este equipo, tras retirar el bloqueo opcional de Finanzas y adaptar las pruebas al alcance final de PROD. La duración puede variar entre ejecuciones. Entorno usado: Python 3.13.17 y Node.js 24.17.0, en Windows.
 
 También han pasado los dos scripts de comprobación de JavaScript:
 
@@ -80,7 +80,7 @@ Después se han añadido **14 de recurrencias y 12 de Finanzas**, pasando de **4
 
 La ampliación de Finanzas añade **15 casos**, pasando de **66 a 81**. Se comprueba especialmente que el saldo inicial no se duplique al añadir ahorros, que un presupuesto avise en los límites correctos y que la actualización conserve las etiquetas y cantidades de bases antiguas.
 
-El resumen de Finanzas del Panel Principal añade **4 casos**, de **81 a 85**: cifras, periodos de vencimiento, aislamiento entre cuentas y disponibilidad exclusiva en dev.
+El resumen de Finanzas del Panel Principal añade **4 casos**, de **81 a 85**: cifras, periodos de vencimiento, aislamiento entre cuentas y disponibilidad en producción. La prueba que originalmente exigía exclusividad de dev se ha adaptado al alcance final solicitado.
 
 La navegación por pestañas y los periodos financieros añaden **8 casos**, de **85 a 93**. Se comprueba que un rango incluya ambos extremos, que los gráficos no cuenten movimientos ajenos al periodo y que los límites mensuales de presupuesto no se mezclen con una consulta anual.
 
@@ -88,7 +88,7 @@ Ingresos/gastos recurrentes y corrección de ahorros añaden **11 casos**, de **
 
 La corrección del gasto manual futuro añade **3 casos**, de **104 a 107**. Las pruebas anteriores no detectaban que un movimiento manual futuro cambiara el saldo inmediatamente. Los escenarios históricos de importes ahora utilizan fechas pasadas; las simulaciones de periodos futuros indican explícitamente su fecha de corte. La web utiliza siempre el día actual para el saldo efectivo.
 
-El calendario financiero y la preparación de PROD añaden **9 casos**, de **107 a 116**: contenido separado de la agenda, aislamiento, filtros, confirmaciones, activación explícita y configuración de TiDB/TLS. Se prueba también la fecha de Madrid cuando el servidor UTC aún está en el día anterior y el diagnóstico de configuración sin abrir conexiones ni mostrar contraseñas.
+El calendario financiero y la preparación de PROD añaden **9 casos**, de **107 a 116**: contenido separado de la agenda, aislamiento, filtros, confirmaciones, disponibilidad en producción y configuración de TiDB/TLS. Se prueba también la fecha de Madrid cuando el servidor UTC aún está en el día anterior y el diagnóstico de configuración sin abrir conexiones ni mostrar contraseñas. El alcance final elimina la activación opcional: se adaptan cuatro pruebas existentes a la disponibilidad normal de Finanzas, conservando login, CSRF, permisos e aislamiento; no aumenta el total por retirar este bloqueo.
 
 No añadimos necesariamente una prueba por cada implementación. Los cambios de estilo, un label o un ajuste de espaciado suelen comprobarse visualmente. Por ejemplo, el buscador de usuarios y la eliminación del recuadro se verificaron en el navegador; el total de Python siguió siendo 40.
 
@@ -180,13 +180,13 @@ Archivo: [tests/test_recurrence.py](../tests/test_recurrence.py).
 | 53 | Propiedad de la serie y color predeterminado para sesiones futuras al eliminar una categoría. |
 | 54 | Creación desde formulario y rechazo de consultas de calendario malformadas o demasiado amplias. |
 
-### Finanzas local: 12
+### Finanzas: 12
 
 Archivo: [tests/test_finance.py](../tests/test_finance.py).
 
 | Nº | Comportamiento comprobado |
 | ---: | --- |
-| 55 | Finanzas solo está accesible en dev local; fuera de él las rutas devuelven 404 y el menú conserva «Próximamente». |
+| 55 | Finanzas está disponible en producción: admite movimientos y aparece en el menú, manteniendo el inicio de sesión obligatorio para leer y escribir. |
 | 56 | Conversión exacta a céntimos, formato en euros y rechazo de importes inválidos. |
 | 57 | Crear, editar y eliminar movimientos y calcular el saldo y resumen mensual. |
 | 58 | Los movimientos de otro usuario no se muestran ni pueden eliminarse. |
@@ -219,7 +219,7 @@ Archivo: [tests/test_finance_insights.py](../tests/test_finance_insights.py).
 | 76 | Evolución de seis meses conserva los meses a cero, cruza el año y separa los datos de las cuentas. |
 | 77 | Próximos pagos respeta los límites de 31 días vencidos y 60 futuros y omite los ya pagados. |
 | 78 | El siguiente vencimiento omite pagos adelantados; una suscripción pausada no presenta un próximo pago activo. |
-| 79 | Nuevas rutas mantienen bloqueo fuera de dev, CSRF y modo de solo consulta. |
+| 79 | Categorías financieras disponibles en producción; se mantienen CSRF y modo de solo consulta. |
 | 80 | La página financiera con datos se renderiza; su JSON y scripts en línea se pueden analizar. |
 | 81 | Actualizar dos veces una base SQLite antigua conserva saldo y movimientos, migra etiquetas y reconoce una cuenta ya configurada. |
 
@@ -233,7 +233,7 @@ Archivo: [tests/test_dashboard_finance.py](../tests/test_dashboard_finance.py).
 | ---: | --- |
 | 82 | Una cuenta sin configurar muestra el enlace al inicio, conserva el resumen semanal y coloca Finanzas antes del calendario; una cuenta configurada a cero muestra el estado vacío correcto. |
 | 83 | Saldo, ahorros, pagos confirmados y pendientes se separan; la ventana incluye hoy y el día 30, muestra tres próximos pagos y cuenta vencidos recientes sin duplicar registros. |
-| 84 | El bloque y sus consultas no se cargan fuera del entorno local dev. |
+| 84 | En producción, el Panel Principal muestra el resumen financiero real de la cuenta, con disponible y ahorro separados. |
 | 85 | «Ver como usuario» muestra dinero y pagos de la cuenta consultada y mantiene bloqueadas las escrituras. |
 
 La distribución se revisó también en navegador, en escritorio y con ancho de 390 px, usando los datos locales existentes sin modificarlos. Este cambio de resumen no requiere otra migración SQL.
@@ -273,7 +273,7 @@ Archivo: [tests/test_finance_recurring.py](../tests/test_finance_recurring.py).
 | 103 | Corregir ahorro respeta límites, propietario y modo de solo consulta; este también bloquea crear ingresos recurrentes. |
 | 104 | Actualizar dos veces una base SQLite antigua conserva IDs de reglas, vencimientos y pagos, incorpora los tipos y permite nuevas frecuencias sin romper relaciones. |
 
-Se revisaron en navegador los botones y ventanas de ingreso, gasto, recurrentes, presupuesto y objetivo; el cambio de categorías por tipo y los borradores independientes. Las ventanas se comprobaron también a 390 px, con cierre y desplazamiento, y sin errores de consola. La revisión no añadió movimientos ni recurrencias ficticios a la cuenta local. La migración 008 está preparada para TiDB, pendiente de ejecutar después de 007; las pruebas no la han ejecutado allí.
+Se revisaron en navegador los botones y ventanas de ingreso, gasto, recurrentes, presupuesto y objetivo; el cambio de categorías por tipo y los borradores independientes. Las ventanas se comprobaron también a 390 px, con cierre y desplazamiento, y sin errores de consola. La revisión no añadió movimientos ni recurrencias ficticios a la cuenta local. El usuario confirmó después haber aplicado las migraciones 004–008 en TiDB; las pruebas no las han ejecutado allí.
 
 ### Fecha efectiva de los movimientos: 3
 
@@ -296,7 +296,7 @@ Archivos: [tests/test_finance_calendar.py](../tests/test_finance_calendar.py) y 
 | 108 | El calendario solo devuelve movimientos propios; no incluye eventos de agenda ni datos financieros ajenos, y distingue registrado/programado. |
 | 109 | Una recurrencia sin aviso en la agenda sigue en el calendario financiero; confirmarla sustituye la previsión por el importe real sin duplicarla. |
 | 110 | Filtros de ingresos/gastos, fechas ISO con zona, límites de rango, validación y autenticación. |
-| 111 | Producción exige FINANCE_ENABLED=1 explícito y no admite el modo SQLite de dev; con el flag apagado conserva el bloqueo. |
+| 111 | El calendario financiero está disponible en producción sin configuración de activación y devuelve los movimientos de la cuenta, sin etiquetas de prototipo. |
 | 112 | Ver como usuario consulta el calendario de la cuenta seleccionada y bloquea escrituras. |
 | 113 | La página monta un calendario independiente y carga su script, sin reutilizar el de agenda. |
 | 114 | La fecha de Madrid es correcta al cruzar medianoche desde UTC, tanto en verano como en invierno. |

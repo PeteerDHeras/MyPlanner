@@ -1,4 +1,4 @@
-"""Resumen financiero del panel: cifras, vencimientos, propietario y solo dev."""
+"""Resumen financiero del panel: cifras, vencimientos y propietario en DEV y PROD."""
 import os
 from datetime import date, timedelta
 import unittest
@@ -60,18 +60,15 @@ class DashboardFinanceTests(unittest.TestCase):
         store.dashboard_summary(self.user['id'])
         self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_dues').fetchone()[0],count)
 
-    def test_summary_is_absent_and_never_queried_outside_local_dev(self):
-        for flags in ({'MYPLANNER_DEV':'0','FLASK_ENV':'development'},
-                      {'MYPLANNER_DEV':'1','FLASK_ENV':'production'}):
-            with self.subTest(flags=flags),patch.dict(os.environ,flags):
-                with patch.object(store,'ensure_calendar') as ensure:
-                    self.assertIsNone(store.dashboard_summary(self.user['id']))
-                    ensure.assert_not_called()
-                with patch.object(store,'dashboard_summary') as summary:
-                    page = self.client.get('/dashboard')
-                    self.assertEqual(page.status_code,200)
-                    self.assertNotIn('dashboard-finance-title',page.get_data(as_text=True))
-                    summary.assert_not_called()
+    def test_production_dashboard_includes_real_financial_summary(self):
+        with patch.dict(os.environ,{'MYPLANNER_DEV':'0','FLASK_ENV':'production'}):
+            self.action('start',disponible='250',ahorros='50')
+            page = self.client.get('/dashboard')
+            self.assertEqual(page.status_code,200)
+            html = page.get_data(as_text=True)
+            self.assertIn('dashboard-finance-title',html)
+            self.assertIn('250,00 €',html)
+            self.assertIn('50,00 €',html)
 
     def test_view_as_summary_uses_target_money_and_keeps_writes_blocked(self):
         self.action('start',disponible='9999',ahorros='0')
