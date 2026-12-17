@@ -46,18 +46,19 @@ class RecurringFinanceTests(unittest.TestCase):
         store.ensure_calendar(self.user['id'],'2030-01-01','2030-04-01')
         return self.database.execute('SELECT id FROM finance_dues WHERE suscripcion_id=? ORDER BY fecha',(rule,)).fetchone()[0]
 
-    def test_salary_is_pending_until_received_idempotent_and_reopened_if_deleted(self):
+    def test_salary_is_pending_until_received_idempotent_and_reopened_without_a_movement(self):
         rule = self.subscription(tipo='income',nombre='Nómina',importe='2100',categoria_financiera_id=self.category('Nómina'))
         due = self.due(rule)
         self.assertEqual(store.overview(self.user['id'],'2030-01',as_of=date(2030,1,31))['balance'],0)
         self.action('pay',due,fecha='2030-01-31')
         self.action('pay',due,importe='9999',fecha='2030-02-01')
-        entry = self.database.execute('SELECT id,tipo,importe FROM finance_entries').fetchone()
-        self.assertEqual((entry[1],entry[2]),('income',210000))
+        row = self.database.execute('SELECT tipo,importe_real,estado FROM finance_dues WHERE id=?',(due,)).fetchone()
+        self.assertEqual(row,('income',210000,'completed'))
+        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],0)
         summary = store.overview(self.user['id'],'2030-01',as_of=date(2030,1,31))
         self.assertEqual((summary['income'],summary['expense'],summary['balance']),(210000,0,210000))
-        self.action('entry',entry[0],tipo='expense',concepto='No cambiar tipo',importe='2100',fecha='2030-01-31',status=400)
-        self.action('delete_entry',entry[0])
+        self.action('set_due_status',due,estado='invalid',status=400)
+        self.action('set_due_status',due,estado='pending')
         self.assertIsNone(self.database.execute('SELECT movimiento_id FROM finance_dues WHERE id=?',(due,)).fetchone()[0])
         self.assertEqual(store.overview(self.user['id'],'2030-01',as_of=date(2030,1,31))['balance'],0)
 
@@ -111,7 +112,8 @@ class RecurringFinanceTests(unittest.TestCase):
         self.assertEqual([(r[0],r[1]) for r in rows],[('income',200000),('income',220000),('income',220000)])
         self.action('stop_subscription',rule)
         self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_dues').fetchone()[0],1)
-        self.assertEqual(self.database.execute('SELECT tipo,importe FROM finance_entries').fetchone(),('income',200000))
+        self.assertEqual(self.database.execute('SELECT tipo,importe_real,estado FROM finance_dues').fetchone(),('income',200000,'completed'))
+        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],0)
 
     def test_invalid_confirmation_does_not_change_due_or_balance(self):
         due = self.due(self.subscription(tipo='income'))

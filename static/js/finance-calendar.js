@@ -42,9 +42,9 @@
         const link = detail.querySelector('[data-detail-link]');
         const url = new URL('/finanzas',location.origin);
         url.search = new URLSearchParams({pestana:data.source==='entry' ? 'movimientos' : 'suscripciones',periodo:'mes',mes:data.month});
-        url.hash = data.source==='entry' ? `finance-entry-${data.itemId}` : 'finance-upcoming';
+        url.hash = data.source==='entry' ? `finance-entry-${data.itemId}` : `finance-due-${data.itemId}`;
         link.href = url;
-        link.textContent = data.source==='entry' ? 'Ver o editar movimiento' : 'Confirmar o gestionar recurrente';
+        link.textContent = data.source==='entry' ? 'Ver o editar movimiento' : 'Ver vencimiento recurrente';
         detail.showModal();
       }
     });

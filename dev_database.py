@@ -110,6 +110,25 @@ def initialize(data_dir):
         for table in ('finance_subscriptions','finance_dues'):
             if 'tipo' not in {row[1] for row in connection.execute(f'PRAGMA table_info({table})')}:
                 connection.execute(f"ALTER TABLE {table} ADD COLUMN tipo TEXT NOT NULL DEFAULT 'expense' CHECK(tipo IN ('income','expense'))")
+        if 'eliminada' not in {row[1] for row in connection.execute('PRAGMA table_info(finance_subscriptions)')}:
+            connection.execute('ALTER TABLE finance_subscriptions ADD COLUMN eliminada INTEGER NOT NULL DEFAULT 0')
+        due_columns = {row[1] for row in connection.execute('PRAGMA table_info(finance_dues)')}
+        for column, definition in (('estado',"TEXT NOT NULL DEFAULT 'pending' CHECK(estado IN ('pending','completed'))"),
+                                   ('importe_real','INTEGER'),('fecha_real','DATE')):
+            if column not in due_columns:
+                connection.execute(f'ALTER TABLE finance_dues ADD COLUMN {column} {definition}')
+        # Copiar confirmaciones antiguas una sola vez. No borrar movimientos ni
+        # volver a sobrescribir el estado elegido después por el usuario.
+        connection.execute('''UPDATE finance_dues SET
+            estado=(SELECT e.estado FROM finance_entries e WHERE e.id=finance_dues.movimiento_id),
+            importe_real=(SELECT e.importe FROM finance_entries e WHERE e.id=finance_dues.movimiento_id),
+            fecha_real=(SELECT e.fecha FROM finance_entries e WHERE e.id=finance_dues.movimiento_id),
+            concepto=(SELECT e.concepto FROM finance_entries e WHERE e.id=finance_dues.movimiento_id),
+            categoria_financiera_id=(SELECT e.categoria_financiera_id FROM finance_entries e WHERE e.id=finance_dues.movimiento_id)
+            WHERE movimiento_id IS NOT NULL AND importe_real IS NULL AND fecha_real IS NULL
+            AND EXISTS (SELECT 1 FROM finance_entries e JOIN finance_subscriptions s
+                ON s.id=finance_dues.suscripcion_id
+                WHERE e.id=finance_dues.movimiento_id AND e.usuario_id=s.usuario_id AND e.tipo=finance_dues.tipo)''')
         subscription_sql = connection.execute("SELECT sql FROM sqlite_master WHERE name='finance_subscriptions'").fetchone()[0]
         if "'weekly'" not in subscription_sql:
             # SQLite no permite ampliar un CHECK: copiar y sustituir dentro de un savepoint.

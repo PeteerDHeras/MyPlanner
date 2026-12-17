@@ -478,6 +478,8 @@ select[data-color-picker][hidden] { display: none !important; }
 .finance-movement-row .finance-row-editor { grid-column: 2; grid-row: 2; justify-self: end; }
 .finance-movement-row .finance-row-editor[open] { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
 .finance-row[hidden] { display: none !important; }
+.finance-recurring-delete { grid-column: 1 / -1; color: #be123c; font-size: .75rem; }
+.finance-recurring-delete > summary { cursor: pointer; }
 .finance-overview-grid .finance-upcoming-row { grid-template-columns: minmax(0,1fr) auto; }
 .finance-overview-grid .finance-due-actions { grid-column: 1 / -1; }
 .finance-overview-grid .finance-month-totals { gap: 12px; }

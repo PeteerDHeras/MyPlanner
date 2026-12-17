@@ -119,17 +119,17 @@ class FinanceTests(unittest.TestCase):
         self.assertEqual(list(store.due_dates(subscription,date(2033,1,1),date(2034,1,1))), [date(2033,2,28)])
         self.assertEqual(list(store.due_dates(subscription,date(2036,1,1),date(2037,1,1))), [date(2036,2,29)])
 
-    def test_confirm_payment_is_idempotent_and_deletion_reopens_due(self):
+    def test_confirm_payment_is_idempotent_and_pending_reopens_due_without_a_movement(self):
         self.subscription()
         store.ensure_calendar(self.user['id'], '2030-01-01','2030-02-01')
         due = self.database.execute('SELECT id FROM finance_dues').fetchone()[0]
         self.action('pay',due)
         self.action('pay',due)
-        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],1)
-        entry = self.database.execute('SELECT id FROM finance_entries').fetchone()[0]
+        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],0)
+        self.assertEqual(self.database.execute('SELECT estado FROM finance_dues WHERE id=?',(due,)).fetchone()[0],'completed')
         self.assertEqual(store.overview(self.user['id'],'2030-01')['balance'],-1299)
-        self.action('delete_entry',entry)
-        self.assertIsNone(self.database.execute('SELECT movimiento_id FROM finance_dues WHERE id=?',(due,)).fetchone()[0])
+        self.action('set_due_status',due,estado='pending')
+        self.assertEqual(store.overview(self.user['id'],'2030-01')['balance'],0)
 
     def test_pause_subscription_removes_only_future_unpaid_reminders(self):
         subscription = self.subscription()
@@ -140,7 +140,7 @@ class FinanceTests(unittest.TestCase):
         store.ensure_calendar(self.user['id'],'2030-01-01','2030-04-01')
         self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_dues').fetchone()[0],1)
         self.assertEqual(self.database.execute('SELECT COUNT(*) FROM eventos').fetchone()[0],1)
-        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],1)
+        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],0)
 
     def test_edit_subscription_preserves_paid_history(self):
         subscription = self.subscription()
@@ -149,9 +149,9 @@ class FinanceTests(unittest.TestCase):
         self.action('pay',due)
         self.action('subscription',subscription,nombre='Suscripción modificada',importe='20.00',frecuencia='monthly',primera_fecha='2030-01-31',activa='1',calendario='1')
         store.ensure_calendar(self.user['id'],'2030-01-01','2030-04-01')
-        rows = self.database.execute('SELECT importe,movimiento_id FROM finance_dues ORDER BY fecha').fetchall()
+        rows = self.database.execute('SELECT importe,estado FROM finance_dues ORDER BY fecha').fetchall()
         self.assertEqual([row[0] for row in rows],[1299,2000,2000])
-        self.assertTrue(rows[0][1])
+        self.assertEqual(rows[0][1],'completed')
 
     def test_savings_reserve_balance_without_counting_as_expense(self):
         self.action('settings',saldo_inicial='1000',color='#e11d48')

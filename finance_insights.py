@@ -4,6 +4,7 @@ import re
 
 from recurrence import as_date
 from finance_clock import today
+import finance_records as records
 
 DEFAULT_CATEGORIES = (
     ('income', 'Nómina', '#16a34a'), ('income', 'Otros ingresos', '#0d9488'),
@@ -163,7 +164,7 @@ def monthly_trend(cursor, owner, start, end, selected=False, as_of=None):
 
     # Un movimiento confirmado sustituye al vencimiento, con su importe y fecha reales.
     # Los registros futuros son previsiones hasta su fecha efectiva.
-    cursor.execute('SELECT fecha,tipo,importe,estado FROM finance_entries WHERE usuario_id=%s AND fecha >= %s AND fecha < %s', (owner,lower,end))
+    cursor.execute(f'SELECT fecha,tipo,importe,estado FROM ({records.SQL}) r WHERE usuario_id=%s AND fecha >= %s AND fecha < %s', (owner,lower,end))
     for entry in cursor.fetchall():
         add(entry['fecha'],entry['tipo'],entry['importe'],entry['estado']=='pending' or as_date(entry['fecha'])>as_of)
 
@@ -171,18 +172,21 @@ def monthly_trend(cursor, owner, start, end, selected=False, as_of=None):
     rules = {row['id']:row for row in cursor.fetchall()}
     cursor.execute('''SELECT d.* FROM finance_dues d
         JOIN finance_subscriptions s ON s.id=d.suscripcion_id
-        WHERE s.usuario_id=%s AND d.fecha >= %s AND d.fecha < %s''', (owner,lower,end))
+        WHERE s.usuario_id=%s AND ((d.fecha >= %s AND d.fecha < %s)
+          OR (d.fecha_real >= %s AND d.fecha_real < %s))''', (owner,lower,end,lower,end))
     known = set()
     for due in cursor.fetchall():
         when = as_date(due['fecha'])
         known.add((due['suscripcion_id'],when))
         # La pausa conserva el histórico pendiente, pero no proyecta el futuro.
-        if due['movimiento_id'] is None and (rules[due['suscripcion_id']]['activa'] or when<as_of):
-            add(when,due['tipo'],due['importe'],True)
+        rule = rules[due['suscripcion_id']]
+        effective = as_date(due['fecha_real']) if due['fecha_real'] else when
+        if due['estado']=='pending' and not rule['eliminada'] and (rule['activa'] or effective<as_of) and lower<=effective<end:
+            add(effective,due['tipo'],due['importe_real'] if due['importe_real'] is not None else due['importe'],True)
     # Completar meses que aún no tienen vencimientos guardados, sin materializarlos
     # ni crear avisos en la agenda al abrir el gráfico.
     for rule in rules.values():
-        if rule['activa']:
+        if rule['activa'] and not rule['eliminada']:
             for when in due_dates(rule,lower,end):
                 if (rule['id'],when) not in known:
                     add(when,rule['tipo'],rule['importe'],True)
@@ -218,7 +222,7 @@ def overview(cursor, owner, start, end, entries, budget_month=None, selected_tre
     for row in spending:
         row['percentage'] = round(row['total'] * 100 / total) if total else 0
     budget_start,budget_end = month_bounds(budget_month) if budget_month else (start,end)
-    cursor.execute('''SELECT categoria_financiera_id,SUM(importe) AS total FROM finance_entries
+    cursor.execute(f'''SELECT categoria_financiera_id,SUM(importe) AS total FROM ({records.SQL}) r
         WHERE usuario_id=%s AND tipo='expense' AND estado='completed' AND fecha >= %s AND fecha < %s GROUP BY categoria_financiera_id''',
         (owner,budget_start,min(budget_end,as_of+timedelta(days=1))))
     budget_spent = {row['categoria_financiera_id']:int(row['total']) for row in cursor.fetchall()}
