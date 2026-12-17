@@ -6,7 +6,7 @@ El usuario ha solicitado preparar la salida a PROD. El código y las instruccion
 
 Seleccionar `myplanner_db` en el editor de TiDB. Ejecutar primero [comprobar_despliegue_tidb.sql](../sql/comprobar_despliegue_tidb.sql): solo consulta columnas, índices y relaciones; muestra `OK` o `FALTA`, agrupado por migración. Comprobar que `base_actual` sea `myplanner_db`. El resultado local no verifica el servidor remoto hasta que se ejecute allí.
 
-Actualización del 17 de diciembre: el usuario confirma que todos los scripts están aplicados. La tabla siguiente conserva el orden y los requisitos; ya no hay migraciones pendientes de confirmación en esta tanda. No se ha realizado una verificación remota desde aquí.
+Actualización del 17 de diciembre: el usuario confirma los scripts 004–008 aplicados. La mejora posterior de estados añade **009, pendiente**, que debe ejecutarse antes de desplegar este código. No se ha realizado una verificación remota desde aquí.
 
 | Orden | Script | Estado conocido |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ Actualización del 17 de diciembre: el usuario confirma que todos los scripts es
 | 3 | [006_finanzas_tidb.sql](../sql/006_finanzas_tidb.sql) | Confirmado por el usuario: base de Finanzas. |
 | 4 | [007_categorias_presupuestos_finanzas_tidb.sql](../sql/007_categorias_presupuestos_finanzas_tidb.sql) | Confirmado por el usuario: categorías financieras, presupuestos e inicio. |
 | 5 | [008_movimientos_recurrentes_finanzas_tidb.sql](../sql/008_movimientos_recurrentes_finanzas_tidb.sql) | Confirmado por el usuario: ingresos/gastos recurrentes y categoría de ingresos del calendario. |
+| 6 | [009_estados_movimientos_finanzas_tidb.sql](../sql/009_estados_movimientos_finanzas_tidb.sql) | **Pendiente**: estado de cada movimiento, conservar confirmados y permitir devolverlos a pendiente. |
 
 Ejecutar las sentencias de cada script en orden, una a una. En 006, 007 y 008, si la consulta devuelve filas en `sql_pendiente`, copiar y ejecutar esas sentencias de relaciones antes de continuar. Repetir el diagnóstico al terminar: las tres listas deben mostrar todo `OK`. Conserva los datos y, si una sentencia falla, resolver esa causa antes de seguir.
 
@@ -65,7 +66,7 @@ Las pruebas Python usan bases temporales y un pool MySQL simulado para comprobar
 
 ## Despliegue y verificación
 
-1. Los scripts de TiDB ya están confirmados por el usuario; verificar todo `OK` con el diagnóstico.
+1. Aplicar 009, después de los scripts 004–008 ya confirmados por el usuario; verificar todo `OK` con el diagnóstico actualizado.
 2. Revisar la tanda local y publicar los commits cuando se autorice. El comando de instalación sigue siendo `pip install -r requirements.txt`.
 3. El [Procfile](../Procfile) arranca `gunicorn --workers 1 --threads 4 --timeout 60 app:app`. Si Render tiene un Start Command escrito manualmente, actualizarlo al mismo comando.
 4. Render debe desplegar la rama que reciba los cambios: automáticamente si tiene Auto-Deploy activado, o mediante despliegue manual. Finanzas estará disponible al arrancar ese código.

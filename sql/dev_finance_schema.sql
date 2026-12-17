@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS finance_entries (
  tipo TEXT NOT NULL CHECK(tipo IN ('income','expense')),
  concepto TEXT NOT NULL, importe INTEGER NOT NULL CHECK(importe > 0),
  fecha DATE NOT NULL, categoria TEXT NOT NULL DEFAULT '', notas TEXT NOT NULL DEFAULT '',
+ estado TEXT NOT NULL DEFAULT 'completed' CHECK(estado IN ('pending','completed')),
  categoria_financiera_id INTEGER REFERENCES finance_categories(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS ix_finance_entries_owner_date ON finance_entries(usuario_id,fecha);

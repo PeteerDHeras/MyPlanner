@@ -89,6 +89,9 @@ def initialize(data_dir):
         connection.executescript((Path(__file__).parent / 'sql/dev_schema.sql').read_text(encoding='utf-8'))
         finance_schema = (Path(__file__).parent / 'sql/dev_finance_schema.sql').read_text(encoding='utf-8')
         connection.executescript(finance_schema)
+        entry_columns = {row[1] for row in connection.execute('PRAGMA table_info(finance_entries)')}
+        if 'estado' not in entry_columns:
+            connection.execute("ALTER TABLE finance_entries ADD COLUMN estado TEXT NOT NULL DEFAULT 'completed' CHECK(estado IN ('pending','completed'))")
         profile_columns = {row[1] for row in connection.execute('PRAGMA table_info(finance_profiles)')}
         if 'ingreso_categoria_id' not in profile_columns:
             connection.execute('ALTER TABLE finance_profiles ADD COLUMN ingreso_categoria_id INTEGER REFERENCES categorias_evento(id) ON DELETE SET NULL')

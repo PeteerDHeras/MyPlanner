@@ -447,12 +447,41 @@ select[data-color-picker][hidden] { display: none !important; }
 .finance-chart-legend i { width: 10px; height: 10px; border-radius: 3px; }
 .finance-chart-legend .income, .finance-trend-bars .income { background: #059669; }
 .finance-chart-legend .expense, .finance-trend-bars .expense { background: #e11d48; }
+.finance-chart-legend .forecast { background: repeating-linear-gradient(135deg,#64748b 0,#64748b 2px,#e2e8f0 2px,#e2e8f0 5px); }
 .finance-trend { display: grid; grid-template-columns: repeat(var(--trend-count,6),minmax(58px,1fr)); gap: 7px; margin-block: 12px; overflow-x: auto; padding-bottom: 6px; }
 .finance-trend-month { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; border: 1px solid transparent; background: transparent; padding: 8px 5px; border-radius: 9px; color: #64748b; font-size: .72rem; }
 .finance-trend-month[aria-pressed="true"] { background: #f0efff; border-color: #c7d2fe; color: #4338ca; }
 .finance-trend-month:hover { background: #f8fafc; }
 .finance-trend-bars { display: flex; justify-content: center; align-items: flex-end; gap: 5px; height: 160px; border-bottom: 1px solid #d7dfea; background: repeating-linear-gradient(to top,transparent 0,transparent 39px,#edf2f7 40px); }
-.finance-trend-bars i { display: block; width: min(28px,32%); border-radius: 4px 4px 0 0; }
+.finance-trend-stack { display: flex; flex-direction: column; width: min(28px,32%); border-radius: 4px 4px 0 0; overflow: hidden; }
+.finance-trend-forecast { display: block; flex-shrink: 0; width: 100%; background: repeating-linear-gradient(135deg,rgba(255,255,255,.7) 0,rgba(255,255,255,.7) 3px,transparent 3px,transparent 7px); }
+.finance-overview-grid { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(270px,.85fr); gap: 18px; align-items: start; }
+.finance-overview-grid > .surface-card { min-width: 0; margin-bottom: 0; }
+.finance-period-picker { padding: 14px 18px; }
+.finance-period-picker > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; font-size: .85rem; }
+.finance-period-picker > summary::-webkit-details-marker { display: none; }
+.finance-period-picker > summary > span { color: #4f46e5; font-size: .78rem; }
+.finance-period-picker[open] > summary { margin-bottom: 18px; }
+.finance-settings-link { display: inline-flex; gap: 6px; align-items: center; }
+.finance-settings-link .material-symbols-outlined { font-size: 18px; }
+.finance-available-card { border-color: #c7d2fe; background: #f5f4ff; }
+.finance-chart-help { margin-top: 16px; font-size: .75rem; color: #64748b; }
+.finance-chart-help > summary { cursor: pointer; }
+.finance-spending-details { margin-top: 14px; }
+.finance-movement-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-block: 18px 10px; }
+.finance-movement-tools input { border: 1px solid #dce4ef; border-radius: 9px; padding: 9px 12px; max-width: 100%; font-size: .8rem; }
+.finance-state { display: inline-flex; font-size: .68rem; padding: 3px 8px; border-radius: 20px; margin-top: 7px; font-weight: 600; }
+.finance-state-pending { background: #fff7db; color: #8a5a00; }
+.finance-state-completed { background: #e7f7ef; color: #087f5b; }
+.finance-movement-row { grid-template-columns: minmax(0,1fr) auto; }
+.finance-movement-row .finance-row-actions { grid-column: 1; grid-row: 2; }
+.finance-movement-row .finance-row-editor { grid-column: 2; grid-row: 2; justify-self: end; }
+.finance-movement-row .finance-row-editor[open] { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
+.finance-row[hidden] { display: none !important; }
+.finance-overview-grid .finance-upcoming-row { grid-template-columns: minmax(0,1fr) auto; }
+.finance-overview-grid .finance-due-actions { grid-column: 1 / -1; }
+.finance-overview-grid .finance-month-totals { gap: 12px; }
+@media (max-width: 1100px) { .finance-overview-grid { grid-template-columns: minmax(0,1fr); } }
 #finance-trend-readout { display: block; color: #475569; font-size: .78rem; margin-block: 12px; line-height: 1.7; }
 .finance-table-scroll { width: 100%; overflow-x: auto; }
 .finance-data-table { width: 100%; color: #475569; font-size: .78rem; }

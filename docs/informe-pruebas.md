@@ -1,6 +1,6 @@
 # Informe de pruebas de MyPlanner
 
-Fecha de revisión: 17 de diciembre de 2026. Código revisado: rama `dev`, sobre el commit `ffeac24`, incluyendo los cambios locales de recurrencias y Finanzas.
+Fecha de revisión: 17 de diciembre de 2026. Código revisado: rama `dev`, sobre el commit `c260c89`, incluyendo la evolución mensual, los estados financieros reversibles y la vista ordenada de Finanzas.
 
 ## Resultado de la revisión
 
@@ -20,16 +20,18 @@ Se han vuelto a ejecutar las pruebas para preparar este informe.
 | [test_finance_effective_dates.py](../tests/test_finance_effective_dates.py) | 3 | Todas correctas |
 | [test_finance_calendar.py](../tests/test_finance_calendar.py) | 7 | Todas correctas |
 | [test_production.py](../tests/test_production.py) | 2 | Todas correctas |
-| **Total** | **116** | **0 fallos y 0 errores** |
+| [test_finance_trend.py](../tests/test_finance_trend.py) | 6 | Todas correctas |
+| [test_finance_status.py](../tests/test_finance_status.py) | 9 | Todas correctas |
+| **Total** | **131** | **0 fallos y 0 errores** |
 
-La ejecución completa de Python ha durado **24,901 segundos** en este equipo, tras retirar el bloqueo opcional de Finanzas y adaptar las pruebas al alcance final de PROD. La duración puede variar entre ejecuciones. Entorno usado: Python 3.13.17 y Node.js 24.17.0, en Windows.
+La ejecución completa de Python ha durado **27,006 segundos** en este equipo, incluyendo la evolución mensual y los estados financieros reversibles. La duración puede variar entre ejecuciones. Entorno usado: Python 3.13.17 y Node.js 24.17.0, en Windows.
 
 También han pasado los dos scripts de comprobación de JavaScript:
 
 - [planner-ui.test.js](../tests/planner-ui.test.js): preferencias del calendario, escala, fechas, navegación y «Todo el día».
 - [categories.test.js](../tests/categories.test.js): peticiones del popup de categorías y manejo de errores.
 
-Se ha comprobado además la sintaxis de `scripts.js`, `categories.js`, `planner-ui.js`, `recurrence.js`, `finance.js` y `finance-calendar.js`. Los dos scripts JavaScript contienen varias comprobaciones cada uno; no se suman como si fueran dos casos equivalentes a los 116 de Python.
+Se ha comprobado además la sintaxis de `scripts.js`, `categories.js`, `planner-ui.js`, `recurrence.js`, `finance.js` y `finance-calendar.js`. Los dos scripts JavaScript contienen varias comprobaciones cada uno; no se suman como si fueran dos casos equivalentes a los 131 de Python.
 
 Registro completo de esta ejecución: `.dev/all-new-features-tests.log`. Es un archivo local ignorado por Git.
 
@@ -89,6 +91,10 @@ Ingresos/gastos recurrentes y corrección de ahorros añaden **11 casos**, de **
 La corrección del gasto manual futuro añade **3 casos**, de **104 a 107**. Las pruebas anteriores no detectaban que un movimiento manual futuro cambiara el saldo inmediatamente. Los escenarios históricos de importes ahora utilizan fechas pasadas; las simulaciones de periodos futuros indican explícitamente su fecha de corte. La web utiliza siempre el día actual para el saldo efectivo.
 
 El calendario financiero y la preparación de PROD añaden **9 casos**, de **107 a 116**: contenido separado de la agenda, aislamiento, filtros, confirmaciones, disponibilidad en producción y configuración de TiDB/TLS. Se prueba también la fecha de Madrid cuando el servidor UTC aún está en el día anterior y el diagnóstico de configuración sin abrir conexiones ni mostrar contraseñas. El alcance final elimina la activación opcional: se adaptan cuatro pruebas existentes a la disponibilidad normal de Finanzas, conservando login, CSRF, permisos e aislamiento; no aumenta el total por retirar este bloqueo.
+
+La evolución mensual con recurrentes añade **6 casos**, de **116 a 122**: previsiones sin escrituras, confirmación sin duplicados, fechas/importes reales, pausas, frecuencias y rangos, conservación del histórico y un gráfico visible aunque todavía no haya registros. Los saldos efectivos y presupuestos conservan su cálculo anterior.
+
+Los estados reversibles añaden **9 casos**, de **122 a 131**. Cubren la corrección de un cobro/pago sin borrar datos, su efecto en saldo y presupuesto, la reconfirmación sin duplicados, permisos, fechas y la migración SQLite de registros existentes. Se adapta la comprobación anterior del calendario para mostrar «Recibido» en lugar del estado genérico «Registrado».
 
 No añadimos necesariamente una prueba por cada implementación. Los cambios de estilo, un label o un ajuste de espaciado suelen comprobarse visualmente. Por ejemplo, el buscador de usuarios y la eliminación del recuadro se verificaron en el navegador; el total de Python siguió siendo 40.
 
@@ -304,6 +310,39 @@ Archivos: [tests/test_finance_calendar.py](../tests/test_finance_calendar.py) y 
 | 116 | El diagnóstico valida configuración sin conectar ni imprimir contraseñas y rechaza SQLite de dev o una zona horaria inválida. |
 
 Se comprobó en navegador el movimiento existente del día 23, sus filtros, detalle, enlace a edición, vista semanal y distribución a 390 px sin desbordamiento de la página. No se modificaron ni generaron movimientos de usuario. TiDB sigue pendiente de comprobación real: el test del pool es simulado; el SQL de diagnóstico y scripts 005/007/008 no se han ejecutado remotamente desde aquí.
+
+### Evolución mensual con recurrentes: 6
+
+Archivo: [tests/test_finance_trend.py](../tests/test_finance_trend.py).
+
+| Nº | Comportamiento comprobado |
+| ---: | --- |
+| 117 | Nómina y suscripción aparecen en los seis meses según su inicio, sin datos de otras cuentas ni creación de vencimientos, eventos o movimientos. |
+| 118 | Confirmar con otro importe o fecha sustituye la previsión sin duplicarla; un registro futuro sigue programado, se hace efectivo a su fecha y eliminarlo reabre el vencimiento. |
+| 119 | Pausar conserva pendientes pasados materializados y deja de proyectar meses futuros. |
+| 120 | Un rango parcial respeta sus extremos, frecuencias semanal/quincenal/mensual/trimestral/anual, final de regla y 29 de febrero. |
+| 121 | Editar una regla conserva el importe histórico pendiente y proyecta el nuevo importe en los meses siguientes, sin escrituras del cálculo. |
+| 122 | El Resumen muestra barras y detalle con solo recurrentes, sin alterar disponible, ingresos/gastos efectivos ni gasto por categoría. |
+
+Se comprobó además en navegador una vista temporal con base en memoria: cinco meses registrados y siete previstos, rayado, cambio del detalle al seleccionar mes y tabla mensual. A 390 px, gráfico y tabla tienen desplazamiento horizontal propio y la página no se desborda (375 px de contenido para 390 px de viewport). Sin errores JavaScript. No se modificó `.dev/myplanner.sqlite` ni TiDB. No se necesita una migración nueva; el usuario confirmó los scripts 004–008.
+
+### Estados financieros reversibles: 9
+
+Archivo: [tests/test_finance_status.py](../tests/test_finance_status.py).
+
+| Nº | Comportamiento comprobado |
+| ---: | --- |
+| 123 | Ingresos/gastos pendientes no afectan al saldo ni al gasto realizado; confirmar y volver a pendiente conserva IDs, fecha e importe y recalcula las cifras. |
+| 124 | Deshacer un pago recurrente conserva vínculo y valores reales; reconfirmarlo y repetir la confirmación no crea duplicados. |
+| 125 | Un pendiente no se hace efectivo al llegar su fecha; un confirmado futuro conserva el corte por fecha efectiva. |
+| 126 | El pendiente vinculado aparece una vez en calendario, previsión y lista unificada, con su importe real. |
+| 127 | El presupuesto solo consume gastos pagados; editar sin enviar estado conserva el pendiente y deshacer devuelve el consumo a cero. |
+| 128 | Rechazo de estado inválido, ausencia de CSRF, movimientos de otro usuario y peticiones sin sesión. |
+| 129 | «Ver como usuario» mantiene bloqueados los cambios de estado. |
+| 130 | Movimientos incluye recurrentes pendientes y los controles de búsqueda, estado y corrección de confirmaciones. |
+| 131 | Migrar una base SQLite antigua conserva los registros como confirmados; reiniciar conserva los estados pendientes elegidos después. |
+
+Verificación en navegador con datos temporales en memoria: pago manual y recurrente → pendiente → confirmado, saldo/importe efectivo actualizado, mismo número de movimientos, filtros y búsqueda funcionales, estado en nuevo ingreso y editor. Se comprobó el resumen y el editor a 390 px, sin desbordamiento ni errores JavaScript. No se modificaron los datos del usuario. La migración TiDB 009 está preparada y pendiente de aplicación después de 008.
 
 ## Qué comprueba JavaScript
 

@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     if args.export_sql:
         output = ROOT/'sql/comprobar_despliegue_tidb.sql'
-        output.write_text('-- SOLO LECTURA. Selecciona myplanner_db en TiDB.\n-- Ejecutar antes y después de 004–008. FALTA indica objetos pendientes.\n-- No altera tablas ni datos. No es una migración.\n\nSELECT DATABASE() AS base_actual;\n\n'+';\n\n'.join(queries())+';\n',encoding='utf-8')
+        output.write_text('-- SOLO LECTURA. Selecciona myplanner_db en TiDB.\n-- Ejecutar antes y después de 004–009. FALTA indica objetos pendientes.\n-- No altera tablas ni datos. No es una migración.\n\nSELECT DATABASE() AS base_actual;\n\n'+';\n\n'.join(queries())+';\n',encoding='utf-8')
         print('Generado sql/comprobar_despliegue_tidb.sql')
         return 0
     load_dotenv(ROOT/'.env',override=False)

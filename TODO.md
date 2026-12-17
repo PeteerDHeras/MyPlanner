@@ -15,6 +15,10 @@
 - [x] Preparar la guía de integración de un asistente de IA para eventos en `docs/asistente-ia.md`.
 - [x] Ampliar Finanzas en dev con categorías propias de ingresos/gastos, popup de gestión, colores y archivo/restauración.
 - [x] Añadir gráfico de seis meses, gastos por categoría y presupuestos mensuales con avisos desde el 80 %.
+- [x] Incluir ingresos/gastos recurrentes pendientes y movimientos programados en la evolución mensual, con barras rayadas, desglose registrado/previsto y balance estimado; sustituir previsiones por importes y fechas reales al confirmar, sin duplicados ni cambios de saldo efectivo. No requiere otra migración TiDB.
+- [x] Ordenar el resumen de Finanzas: saldo actual, periodo compacto, gráfico y próximos movimientos; plegar categorías, tabla y ayuda, manteniendo las acciones principales visibles.
+- [x] Estados Pendiente y Recibido/Pagado en ingresos/gastos manuales y recurrentes, búsqueda/filtros y «Volver a pendiente» sin borrar datos ni duplicar confirmaciones. Los pendientes no consumen saldo ni presupuesto y permanecen en las previsiones.
+- [ ] Aplicar en TiDB `sql/009_estados_movimientos_finanzas_tidb.sql` después de 008 y antes de desplegar los estados. SQLite se migra automáticamente conservando los registros antiguos.
 - [x] Mostrar próximos pagos a 60 días, vencidos recientes y siguiente vencimiento sin pagar por suscripción.
 - [x] Mostrar en el Panel Principal una fila financiera con disponible, ahorros, pendientes a 30 días, tres próximos pagos y aviso de vencidos, sin retirar el resumen semanal ni exigir otra migración.
 - [x] Separar Finanzas en Resumen, Movimientos, Suscripciones, Presupuestos y Ahorros; conservar pestaña y filtros al guardar.

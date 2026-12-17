@@ -136,6 +136,73 @@ def mutate(cursor, owner, action, data, item_id):
         raise ValueError('Acción financiera no válida.')
 
 
+def monthly_trend(cursor, owner, start, end, selected=False, as_of=None):
+    """Combina registros y previsiones sin crear vencimientos ni movimientos."""
+    from finance_store import due_dates
+
+    as_of = as_of or today()
+    first = start.replace(day=1)
+    for _ in range(0 if selected else 5):
+        try:
+            first = shift_month(first,-1)
+        except ValueError:
+            break
+    lower = start if selected else first
+    buckets = {}
+    current = first
+    names = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']
+    while current < end:
+        key = current.strftime('%Y-%m')
+        buckets[key] = dict(month=key,label=f'{names[current.month-1]} {current.year}',
+                            income=0,expense=0,forecast_income=0,forecast_expense=0)
+        current = shift_month(current,1)
+
+    def add(when, kind, amount, forecast=False):
+        key = as_date(when).strftime('%Y-%m')
+        buckets[key][('forecast_' if forecast else '')+kind] += amount
+
+    # Un movimiento confirmado sustituye al vencimiento, con su importe y fecha reales.
+    # Los registros futuros son previsiones hasta su fecha efectiva.
+    cursor.execute('SELECT fecha,tipo,importe,estado FROM finance_entries WHERE usuario_id=%s AND fecha >= %s AND fecha < %s', (owner,lower,end))
+    for entry in cursor.fetchall():
+        add(entry['fecha'],entry['tipo'],entry['importe'],entry['estado']=='pending' or as_date(entry['fecha'])>as_of)
+
+    cursor.execute('SELECT * FROM finance_subscriptions WHERE usuario_id=%s', (owner,))
+    rules = {row['id']:row for row in cursor.fetchall()}
+    cursor.execute('''SELECT d.* FROM finance_dues d
+        JOIN finance_subscriptions s ON s.id=d.suscripcion_id
+        WHERE s.usuario_id=%s AND d.fecha >= %s AND d.fecha < %s''', (owner,lower,end))
+    known = set()
+    for due in cursor.fetchall():
+        when = as_date(due['fecha'])
+        known.add((due['suscripcion_id'],when))
+        # La pausa conserva el histórico pendiente, pero no proyecta el futuro.
+        if due['movimiento_id'] is None and (rules[due['suscripcion_id']]['activa'] or when<as_of):
+            add(when,due['tipo'],due['importe'],True)
+    # Completar meses que aún no tienen vencimientos guardados, sin materializarlos
+    # ni crear avisos en la agenda al abrir el gráfico.
+    for rule in rules.values():
+        if rule['activa']:
+            for when in due_dates(rule,lower,end):
+                if (rule['id'],when) not in known:
+                    add(when,rule['tipo'],rule['importe'],True)
+
+    trend = list(buckets.values())
+    for row in trend:
+        row.update(balance=row['income']-row['expense'],
+                   projected_income=row['income']+row['forecast_income'],
+                   projected_expense=row['expense']+row['forecast_expense'])
+        row['projected_balance'] = row['projected_income']-row['projected_expense']
+    maximum = max((max(row['projected_income'],row['projected_expense']) for row in trend),default=0)
+    for row in trend:
+        for kind in ('income','expense'):
+            total = row['projected_'+kind]
+            row[kind+'_height'] = max(1,total*100/maximum) if total else 0
+            row[kind+'_forecast_share'] = row['forecast_'+kind]*100/total if total else 0
+    return dict(trend=trend,has_trend=bool(maximum),
+                has_forecast=any(row['forecast_income'] or row['forecast_expense'] for row in trend))
+
+
 def overview(cursor, owner, start, end, entries, budget_month=None, selected_trend=False, as_of=None):
     as_of = as_of or today()
     rows = categories(cursor, owner)
@@ -152,7 +219,7 @@ def overview(cursor, owner, start, end, entries, budget_month=None, selected_tre
         row['percentage'] = round(row['total'] * 100 / total) if total else 0
     budget_start,budget_end = month_bounds(budget_month) if budget_month else (start,end)
     cursor.execute('''SELECT categoria_financiera_id,SUM(importe) AS total FROM finance_entries
-        WHERE usuario_id=%s AND tipo='expense' AND fecha >= %s AND fecha < %s GROUP BY categoria_financiera_id''',
+        WHERE usuario_id=%s AND tipo='expense' AND estado='completed' AND fecha >= %s AND fecha < %s GROUP BY categoria_financiera_id''',
         (owner,budget_start,min(budget_end,as_of+timedelta(days=1))))
     budget_spent = {row['categoria_financiera_id']:int(row['total']) for row in cursor.fetchall()}
     cursor.execute('''SELECT b.*,c.nombre,c.color,c.archivada FROM finance_budgets b
@@ -164,27 +231,6 @@ def overview(cursor, owner, start, end, entries, budget_month=None, selected_tre
         budget.update(spent=spent,remaining=max(0,budget['limite']-spent),over=max(0,spent-budget['limite']),
                       percentage=spent*100//budget['limite'],bar=min(100,spent*100//budget['limite']),
                       status='over' if spent>budget['limite'] else 'reached' if spent==budget['limite'] else 'near' if spent*100>=budget['limite']*80 else 'ok')
-    # Seis meses, incluyendo meses sin movimientos y cambios de año.
-    first = start.replace(day=1)
-    for _ in range(0 if selected_trend else 5):
-        try:
-            first = shift_month(first,-1)
-        except ValueError:
-            break
-    buckets = {}
-    current = first
-    names = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']
-    while current < end:
-        key = current.strftime('%Y-%m')
-        buckets[key] = dict(month=key,label=f'{names[current.month-1]} {current.year}',income=0,expense=0)
-        current = shift_month(current,1)
-    cursor.execute('SELECT fecha,tipo,importe FROM finance_entries WHERE usuario_id=%s AND fecha >= %s AND fecha < %s', (owner,start if selected_trend else first,min(end,as_of+timedelta(days=1))))
-    for entry in cursor.fetchall():
-        buckets[as_date(entry['fecha']).strftime('%Y-%m')][entry['tipo']] += entry['importe']
-    trend = list(buckets.values())
-    maximum = max((max(row['income'],row['expense']) for row in trend),default=0)
-    for row in trend:
-        row.update(balance=row['income']-row['expense'],income_height=max(1,row['income']*100//maximum) if row['income'] else 0,
-                   expense_height=max(1,row['expense']*100//maximum) if row['expense'] else 0)
-    return dict(finance_categories=rows,spending=spending,budgets=budgets,trend=trend,
-                has_trend=bool(maximum),budget_alerts=[b for b in budgets if b['status']!='ok'])
+    return dict(finance_categories=rows,spending=spending,budgets=budgets,
+                budget_alerts=[b for b in budgets if b['status']!='ok'],
+                **monthly_trend(cursor,owner,start,end,selected=selected_trend,as_of=as_of))

@@ -25,6 +25,8 @@ La ampliación de categorías financieras, presupuestos e inicio con ahorros inc
 
 Los ingresos/gastos recurrentes añaden `sql/008_movimientos_recurrentes_finanzas_tidb.sql`, después de 007, incluida la relación de `sql_pendiente`. En SQLite se amplía el CHECK de frecuencias mediante copia de tabla en un savepoint, conservando claves y pagos; TiDB no necesita esa reconstrucción. La aplicación en TiDB está confirmada por el usuario, sin ejecución remota desde aquí.
 
+La mejora de estados financieros añade `sql/009_estados_movimientos_finanzas_tidb.sql`, pendiente después de 008 y antes de publicar el código. Añade `finance_entries.estado` con valor inicial confirmado, conservando los datos. SQLite añade automáticamente la columna al iniciar `dev.py`. No ejecutar la migración contra TiDB desde las pruebas.
+
 ## Google en local
 
 El registro con email funciona sin Google. Para probar Google, registrar en su cliente OAuth esta redirección exacta:
