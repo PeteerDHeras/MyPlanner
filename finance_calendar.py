@@ -3,6 +3,7 @@ import re
 
 import db
 import finance_store as store
+import finance_records as records
 from finance_clock import today
 from recurrence import as_date
 
@@ -22,16 +23,19 @@ def events(owner, start, end, kind='all'):
     current_day = today()
     try:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute('''SELECT e.id,e.tipo,e.concepto,e.importe,e.fecha,e.estado,
+        cursor.execute(f'''SELECT e.id,e.tipo,e.concepto,e.importe,e.fecha,e.estado,
             c.nombre AS categoria,c.color FROM finance_entries e
             LEFT JOIN finance_categories c ON c.id=e.categoria_financiera_id AND c.usuario_id=e.usuario_id AND c.tipo=e.tipo
-            WHERE e.usuario_id=%s AND e.fecha >= %s AND e.fecha < %s ORDER BY e.fecha,e.id''',(owner,start,end))
+            WHERE e.usuario_id=%s AND e.fecha >= %s AND e.fecha < %s AND {records.MANUAL_FILTER} ORDER BY e.fecha,e.id''',(owner,start,end))
         entries = cursor.fetchall()
-        cursor.execute('''SELECT d.id,d.tipo,d.concepto,d.importe,d.fecha,c.nombre AS categoria,c.color
+        cursor.execute('''SELECT d.id,d.tipo,d.concepto,d.estado,
+            COALESCE(d.importe_real,d.importe) AS importe,COALESCE(d.fecha_real,d.fecha) AS fecha,
+            c.nombre AS categoria,c.color
             FROM finance_dues d JOIN finance_subscriptions s ON s.id=d.suscripcion_id
             LEFT JOIN finance_categories c ON c.id=d.categoria_financiera_id AND c.usuario_id=s.usuario_id AND c.tipo=d.tipo
-            WHERE s.usuario_id=%s AND d.fecha >= %s AND d.fecha < %s AND d.movimiento_id IS NULL
-            AND (s.activa=1 OR d.fecha < %s) ORDER BY d.fecha,d.id''',(owner,start,end,current_day))
+            WHERE s.usuario_id=%s AND COALESCE(d.fecha_real,d.fecha) >= %s AND COALESCE(d.fecha_real,d.fecha) < %s
+            AND (d.estado='completed' OR (s.eliminada=0 AND (s.activa=1 OR COALESCE(d.fecha_real,d.fecha) < %s)))
+            ORDER BY fecha,d.id''',(owner,start,end,current_day))
         pending = cursor.fetchall()
     finally:
         conn.close()
@@ -44,7 +48,7 @@ def events(owner, start, end, kind='all'):
             if not re.fullmatch(r'#[0-9a-fA-F]{6}',color):
                 color = '#64748b'
             when = as_date(row['fecha'])
-            state = 'Pendiente' if source=='due' or row['estado']=='pending' else 'Programado' if when>current_day else 'Recibido' if row['tipo']=='income' else 'Pagado'
+            state = 'Pendiente' if row['estado']=='pending' else 'Programado' if when>current_day else 'Recibido' if row['tipo']=='income' else 'Pagado'
             result.append(dict(id=f'{source}_{row["id"]}',title=f'{"+" if row["tipo"]=="income" else "−"}{store.euro(row["importe"])} · {row["concepto"]}',
                 start=when.isoformat(),allDay=True,backgroundColor=color,borderColor=color,textColor=text_color(color),
                 extendedProps=dict(source=source,itemId=row['id'],tipo=row['tipo'],concepto=row['concepto'],

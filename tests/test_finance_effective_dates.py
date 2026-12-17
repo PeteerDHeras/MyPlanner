@@ -75,7 +75,7 @@ class FinanceEffectiveDatesTests(unittest.TestCase):
         self.assertTrue(current['dues'][0]['scheduled_movement'])
         future = store.overview(self.user['id'],tomorrow.strftime('%Y-%m'),as_of=tomorrow)
         self.assertEqual(future['available'],10000)
-        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],1)
+        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],0)
 
 
 if __name__ == '__main__':

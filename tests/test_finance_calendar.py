@@ -50,7 +50,7 @@ class FinanceCalendarTests(unittest.TestCase):
         self.action('pay',due,importe='105')
         rows = self.calendar().get_json()
         self.assertEqual(len(rows),1)
-        self.assertEqual(rows[0]['extendedProps']['source'],'entry')
+        self.assertEqual(rows[0]['extendedProps']['source'],'due')
         self.assertEqual(rows[0]['extendedProps']['importe'],'105,00 €')
         self.action('pay',due)
         self.assertEqual(len(self.calendar().get_json()),1)

@@ -64,10 +64,9 @@ class FinanceTrendTests(unittest.TestCase):
         self.assertEqual(feb['projected_balance'],209500)
         jan,later = self.trend(as_of='2030-02-01')['trend']
         self.assertEqual((later['income'],later['expense'],later['forecast_income'],later['forecast_expense']),(210000,500,0,0))
-        entry = self.database.execute('SELECT movimiento_id FROM finance_dues WHERE suscripcion_id=?',(income,)).fetchone()[0]
-        self.action('delete_entry',entry)
+        self.action('set_due_status',self.due(income),estado='pending')
         reopened = self.trend()['trend']
-        self.assertEqual((reopened[0]['forecast_income'],reopened[1]['projected_income']),(200000,0))
+        self.assertEqual((reopened[0]['forecast_income'],reopened[1]['projected_income']),(0,210000))
 
     def test_pause_keeps_past_pending_without_projecting_future_months(self):
         rule = self.rule(importe='80',primera_fecha='2030-01-10')

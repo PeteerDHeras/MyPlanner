@@ -18,6 +18,7 @@
     document.querySelector('.finance-settings-link')?.addEventListener('click',() => document.getElementById('finance-settings')?.setAttribute('open',''));
     if (location.hash==='#finance-upcoming') document.querySelector('details#finance-upcoming')?.setAttribute('open','');
     if (/^#finance-entry-\d+$/.test(location.hash)) document.querySelector(`${location.hash} .finance-row-editor`)?.setAttribute('open','');
+    if (/^#finance-due-\d+$/.test(location.hash)) document.getElementById('finance-dues-history')?.setAttribute('open','');
     const periodKind = document.getElementById('finance-period-kind');
     const showPeriodFields = () => document.querySelectorAll('[data-period-for]').forEach(label => {
       const show = label.dataset.periodFor.split(' ').includes(periodKind.value);

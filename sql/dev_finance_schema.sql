@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS finance_subscriptions (
  frecuencia TEXT NOT NULL CHECK(frecuencia IN ('weekly','biweekly','monthly','quarterly','yearly')),
  primera_fecha DATE NOT NULL, fecha_fin DATE,
  calendario INTEGER NOT NULL DEFAULT 1, activa INTEGER NOT NULL DEFAULT 1,
+ eliminada INTEGER NOT NULL DEFAULT 0,
  categoria_financiera_id INTEGER REFERENCES finance_categories(id) ON DELETE SET NULL
 );
 CREATE TABLE IF NOT EXISTS finance_dues (
@@ -42,6 +43,8 @@ CREATE TABLE IF NOT EXISTS finance_dues (
  tipo TEXT NOT NULL DEFAULT 'expense' CHECK(tipo IN ('income','expense')),
  evento_id INTEGER REFERENCES eventos(id) ON DELETE SET NULL,
  movimiento_id INTEGER REFERENCES finance_entries(id) ON DELETE SET NULL,
+ estado TEXT NOT NULL DEFAULT 'pending' CHECK(estado IN ('pending','completed')),
+ importe_real INTEGER, fecha_real DATE,
  categoria_financiera_id INTEGER REFERENCES finance_categories(id) ON DELETE SET NULL,
  UNIQUE(suscripcion_id,fecha)
 );

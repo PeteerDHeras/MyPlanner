@@ -44,23 +44,22 @@ class FinanceStatusTests(unittest.TestCase):
         self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],2)
         self.assertEqual(self.database.execute('SELECT importe,fecha FROM finance_entries WHERE id=?',(expense,)).fetchone(),(3000,date(2020,1,15)))
 
-    def test_recurrent_undo_keeps_link_real_amount_date_and_reconfirmation_is_idempotent(self):
+    def test_recurrent_undo_keeps_real_amount_date_without_creating_a_movement(self):
         self.subscription(importe='20',primera_fecha='2030-01-15',fecha_fin='2030-01-15',calendario='')
         store.ensure_calendar(self.user['id'],'2030-01-01','2030-02-01')
         due = self.database.execute('SELECT id FROM finance_dues').fetchone()[0]
         self.action('pay',due,importe='25',fecha='2030-01-16')
-        item = self.database.execute('SELECT movimiento_id FROM finance_dues').fetchone()[0]
-        self.action('set_status',item,estado='pending')
-        self.action('set_status',item,estado='pending')
-        self.assertEqual(self.database.execute('SELECT movimiento_id FROM finance_dues').fetchone()[0],item)
-        self.assertEqual(self.database.execute('SELECT importe,fecha,estado FROM finance_entries').fetchone(),(2500,date(2030,1,16),'pending'))
+        self.action('set_due_status',due,estado='pending')
+        self.action('set_due_status',due,estado='pending')
+        self.assertIsNone(self.database.execute('SELECT movimiento_id FROM finance_dues').fetchone()[0])
+        self.assertEqual(self.database.execute('SELECT importe_real,fecha_real,estado FROM finance_dues').fetchone(),(2500,date(2030,1,16),'pending'))
         pending = store.overview(self.user['id'],'2030-01',as_of=date(2030,1,31))
         self.assertEqual((pending['expense'],pending['trend'][-1]['forecast_expense']),(0,2500))
         self.action('pay',due,fecha='2030-01-16')
         self.action('pay',due,importe='9999',fecha='2030-02-01')
         completed = store.overview(self.user['id'],'2030-01',as_of=date(2030,1,31))
         self.assertEqual((completed['expense'],completed['trend'][-1]['forecast_expense']),(2500,0))
-        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],1)
+        self.assertEqual(self.database.execute('SELECT COUNT(*) FROM finance_entries').fetchone()[0],0)
 
     def test_pending_never_becomes_effective_automatically_and_future_completed_waits_for_date(self):
         future = date.today()+timedelta(days=1)
@@ -72,21 +71,20 @@ class FinanceStatusTests(unittest.TestCase):
         self.action('set_status',item,estado='pending')
         self.assertEqual(store.overview(self.user['id'],future.strftime('%Y-%m'),as_of=future)['available'],0)
 
-    def test_pending_link_appears_once_in_calendar_forecast_and_unified_movement_list(self):
+    def test_pending_recurrence_appears_once_in_calendar_and_forecast_but_not_movements(self):
         today = date.today()
         self.subscription(importe='20',primera_fecha=str(today),fecha_fin=str(today),calendario='')
         store.ensure_calendar(self.user['id'])
         due = self.database.execute('SELECT id FROM finance_dues').fetchone()[0]
         self.action('pay',due,importe='25',fecha=str(today))
-        item = self.database.execute('SELECT movimiento_id FROM finance_dues').fetchone()[0]
-        self.action('set_status',item,estado='pending')
+        self.action('set_due_status',due,estado='pending')
         rows = finance_calendar.events(self.user['id'],today,today+timedelta(days=2))
         self.assertEqual(len(rows),1)
         self.assertEqual((rows[0]['extendedProps']['estado'],rows[0]['extendedProps']['importe']),('Pendiente','25,00 €'))
         summary = store.dashboard_summary(self.user['id'])
         self.assertEqual((summary['available'],summary['upcoming_count'],summary['upcoming_total']),(0,1,2500))
         data = store.overview(self.user['id'],today.strftime('%Y-%m'))
-        self.assertEqual(len(data['movements']),1)
+        self.assertEqual(len(data['movements']),0)
 
     def test_pending_does_not_consume_budget_and_edit_without_status_preserves_pending(self):
         store.profile(self.user['id'])
@@ -124,14 +122,15 @@ class FinanceStatusTests(unittest.TestCase):
         self.assertEqual(self.client.post(f'/finanzas/accion/set_status/{item}',json={'estado':'pending'}).status_code,403)
         self.assertEqual(self.database.execute('SELECT estado FROM finance_entries').fetchone()[0],'completed')
 
-    def test_movement_view_includes_pending_recurrences_and_clear_status_controls(self):
+    def test_movement_view_excludes_recurrences_and_keeps_manual_status_controls(self):
         self.entry('income','100','2030-01-01','completed')
         self.entry('expense','30','2030-01-01','pending')
         self.subscription(primera_fecha='2030-01-15',fecha_fin='2030-01-15',calendario='')
         html = self.client.get('/finanzas?pestana=movimientos&mes=2030-01').get_data(as_text=True)
-        for text in ('Recibido','Pendiente','Volver a pendiente','Filtrar por estado','Buscar movimientos','finance-due-','data-entry-status'):
+        for text in ('Recibido','Pendiente','Volver a pendiente','Filtrar por estado','Buscar movimientos','data-entry-status'):
             self.assertIn(text,html)
-        self.assertEqual(html.count('data-movement-state='),3)
+        self.assertEqual(html.count('data-movement-state='),2)
+        self.assertNotIn('Suscripción de prueba',html)
 
 
 class FinanceStatusMigrationTests(unittest.TestCase):
