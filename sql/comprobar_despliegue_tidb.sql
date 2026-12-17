@@ -1,5 +1,5 @@
 -- SOLO LECTURA. Selecciona myplanner_db en TiDB.
--- Ejecutar antes y después de 004–008. FALTA indica objetos pendientes.
+-- Ejecutar antes y después de 004–009. FALTA indica objetos pendientes.
 -- No altera tablas ni datos. No es una migración.
 
 SELECT DATABASE() AS base_actual;
@@ -166,7 +166,9 @@ SELECT '008' AS migracion,'finance_profiles' AS tabla,'ingreso_categoria_id' AS 
 UNION ALL
 SELECT '008' AS migracion,'finance_subscriptions' AS tabla,'tipo' AS columna
 UNION ALL
-SELECT '008' AS migracion,'finance_dues' AS tabla,'tipo' AS columna) r
+SELECT '008' AS migracion,'finance_dues' AS tabla,'tipo' AS columna
+UNION ALL
+SELECT '009' AS migracion,'finance_entries' AS tabla,'estado' AS columna) r
       LEFT JOIN information_schema.columns c ON c.table_schema=DATABASE() AND c.table_name=r.tabla AND c.column_name=r.columna
       ORDER BY r.migracion,r.tabla,r.columna;
 

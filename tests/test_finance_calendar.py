@@ -37,7 +37,7 @@ class FinanceCalendarTests(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         rows = response.get_json()
         self.assertEqual({r['extendedProps']['concepto'] for r in rows},{'Ingreso propio','Gasto futuro'})
-        self.assertEqual({r['extendedProps']['estado'] for r in rows},{'Registrado','Programado'})
+        self.assertEqual({r['extendedProps']['estado'] for r in rows},{'Recibido','Programado'})
         self.assertTrue(all(r['allDay'] and r['backgroundColor']==r['borderColor'] for r in rows))
 
     def test_unconfirmed_rule_is_visible_without_main_agenda_and_confirmation_not_duplicated(self):

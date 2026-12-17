@@ -152,7 +152,7 @@ def ensure_calendar(owner=None, start=None, end=None):
 
 def totals(cursor, owner, opening, as_of=None):
     as_of = as_of or today()
-    cursor.execute("SELECT COALESCE(SUM(CASE WHEN tipo = 'income' THEN importe ELSE -importe END),0) AS total FROM finance_entries WHERE usuario_id = %s AND fecha <= %s", (owner,as_of))
+    cursor.execute("SELECT COALESCE(SUM(CASE WHEN tipo = 'income' THEN importe ELSE -importe END),0) AS total FROM finance_entries WHERE usuario_id = %s AND estado='completed' AND fecha <= %s", (owner,as_of))
     balance = opening + int(cursor.fetchone()['total'])
     cursor.execute('SELECT COALESCE(SUM(s.importe),0) AS total FROM finance_savings s JOIN finance_goals g ON g.id = s.objetivo_id WHERE g.usuario_id = %s AND s.fecha <= %s', (owner,as_of))
     reserved = int(cursor.fetchone()['total'])
@@ -162,20 +162,21 @@ def totals(cursor, owner, opening, as_of=None):
 def pending_dues(cursor, owner, today, days=60):
     cursor.execute('''SELECT d.*,s.nombre AS suscripcion_nombre,c.nombre AS categoria_nombre,c.color AS categoria_color
         FROM finance_dues d JOIN finance_subscriptions s ON s.id=d.suscripcion_id
-        LEFT JOIN finance_categories c ON c.id=d.categoria_financiera_id AND c.usuario_id=s.usuario_id AND c.tipo='expense'
+        LEFT JOIN finance_categories c ON c.id=d.categoria_financiera_id AND c.usuario_id=s.usuario_id AND c.tipo=d.tipo
         WHERE s.usuario_id=%s AND d.movimiento_id IS NULL AND (s.activa=1 OR d.fecha < %s)
         AND d.fecha >= %s AND d.fecha < %s ORDER BY d.fecha,d.id''',
         (owner,today,today-timedelta(days=31),today+timedelta(days=days+1)))
     rows = cursor.fetchall()
     for row in rows:
         row['scheduled'] = False
-    cursor.execute('''SELECT e.id AS entry_id,e.tipo,e.concepto,e.importe,e.fecha,e.categoria_financiera_id,
+    cursor.execute('''SELECT e.id AS entry_id,e.tipo,e.concepto,e.importe,e.fecha,e.estado,e.categoria_financiera_id,
         c.nombre AS categoria_nombre,c.color AS categoria_color FROM finance_entries e
         LEFT JOIN finance_categories c ON c.id=e.categoria_financiera_id AND c.usuario_id=e.usuario_id AND c.tipo=e.tipo
-        WHERE e.usuario_id=%s AND e.fecha > %s AND e.fecha <= %s ORDER BY e.fecha,e.id''',
-        (owner,today,today+timedelta(days=days)))
+        WHERE e.usuario_id=%s AND (e.estado='pending' OR e.fecha > %s)
+        AND e.fecha >= %s AND e.fecha <= %s ORDER BY e.fecha,e.id''',
+        (owner,today,today-timedelta(days=31),today+timedelta(days=days)))
     for entry in cursor.fetchall():
-        entry.update(scheduled=True,evento_id=None,id=None)
+        entry.update(scheduled=entry['estado']=='completed',evento_id=None,id=None)
         rows.append(entry)
     rows.sort(key=lambda row:(as_date(row['fecha']),row.get('id') or row.get('entry_id')))
     for due in rows:
@@ -227,20 +228,24 @@ def overview(owner, month, period=None, as_of=None):
         entries = cursor.fetchall()
         for entry in entries:
             entry['programado'] = as_date(entry['fecha'])>as_of
-        actual_entries = [entry for entry in entries if not entry['programado']]
+            entry['pendiente'] = entry['estado']=='pending'
+        actual_entries = [entry for entry in entries if not entry['programado'] and not entry['pendiente']]
         cursor.execute('SELECT * FROM finance_subscriptions WHERE usuario_id = %s ORDER BY activa DESC,nombre', (owner,))
         subscriptions = cursor.fetchall()
-        cursor.execute('''SELECT d.*,s.activa,m.importe AS importe_real,m.fecha AS fecha_real
+        cursor.execute('''SELECT d.*,s.activa,m.importe AS importe_real,m.fecha AS fecha_real,m.estado AS estado_real,
+            c.nombre AS categoria_nombre,c.color AS categoria_color
             FROM finance_dues d JOIN finance_subscriptions s ON s.id=d.suscripcion_id
             LEFT JOIN finance_entries m ON m.id=d.movimiento_id AND m.usuario_id=s.usuario_id AND m.tipo=d.tipo
+            LEFT JOIN finance_categories c ON c.id=d.categoria_financiera_id AND c.usuario_id=s.usuario_id AND c.tipo=d.tipo
             WHERE s.usuario_id=%s AND d.fecha >= %s AND d.fecha < %s ORDER BY d.fecha,d.id''', (owner,start,end))
         dues = cursor.fetchall()
         for due in dues:
-            due['scheduled_movement'] = bool(due['fecha_real'] and as_date(due['fecha_real'])>as_of)
+            due['scheduled_movement'] = bool(due['estado_real']=='completed' and due['fecha_real'] and as_date(due['fecha_real'])>as_of)
         current_day = today()
         upcoming = pending_dues(cursor,owner,current_day)
         cursor.execute('''SELECT d.suscripcion_id,d.fecha FROM finance_dues d JOIN finance_subscriptions s ON s.id=d.suscripcion_id
-            WHERE s.usuario_id=%s AND d.movimiento_id IS NOT NULL AND d.fecha >= %s''', (owner,current_day))
+            JOIN finance_entries m ON m.id=d.movimiento_id AND m.usuario_id=s.usuario_id AND m.estado='completed'
+            WHERE s.usuario_id=%s AND d.fecha >= %s''', (owner,current_day))
         paid = {(row['suscripcion_id'],as_date(row['fecha'])) for row in cursor.fetchall()}
         for subscription in subscriptions:
             next_start = max(current_day,as_date(subscription['primera_fecha']))
@@ -257,13 +262,18 @@ def overview(owner, month, period=None, as_of=None):
             category = cursor.fetchone()
         cursor.execute('SELECT color FROM categorias_evento WHERE id=%s AND usuario_id=%s',(settings['ingreso_categoria_id'],owner))
         income_category = cursor.fetchone()
-        result.update(entries=entries, subscriptions=subscriptions, dues=dues, goals=goals, settings=settings,
+        movements = [dict(e,source='entry') for e in entries]
+        for due in dues:
+            if due['movimiento_id'] is None and (due['activa'] or as_date(due['fecha'])<as_of):
+                movements.append(dict(due,source='due',estado='pending',pendiente=True,programado=as_date(due['fecha'])>as_of))
+        movements.sort(key=lambda row:(as_date(row['fecha']),row['id']),reverse=True)
+        result.update(entries=entries, movements=movements, subscriptions=subscriptions, dues=dues, goals=goals, settings=settings,
                       expense_color=category['color'] if category else '#5497f0',
                       income_color=income_category['color'] if income_category else '#5497f0',
                       income=sum(e['importe'] for e in actual_entries if e['tipo']=='income'),
                       expense=sum(e['importe'] for e in actual_entries if e['tipo']=='expense'),
-                      scheduled_income=sum(e['importe'] for e in entries if e['tipo']=='income' and e['programado']),
-                      scheduled_expense=sum(e['importe'] for e in entries if e['tipo']=='expense' and e['programado']),
+                      scheduled_income=sum(e['importe'] for e in entries if e['tipo']=='income' and e['programado'] and not e['pendiente']),
+                      scheduled_expense=sum(e['importe'] for e in entries if e['tipo']=='expense' and e['programado'] and not e['pendiente']),
                       as_of=as_of)
         result.update(insights.overview(cursor,owner,start,end,actual_entries,budget_month=month,
                                        selected_trend=bool(period and period['kind']!='mes'),as_of=as_of))
@@ -276,6 +286,19 @@ def overview(owner, month, period=None, as_of=None):
         return result
     finally:
         conn.close()
+
+
+def change_entry_status(cursor, owner, item_id, state, data=None):
+    if state not in ('pending','completed'):
+        raise ValueError('Elige Pendiente o Pagado/Recibido.')
+    entry = owned(cursor,'finance_entries',owner,item_id)
+    if entry['estado']==state:
+        return
+    data = data or {}
+    amount = cents(data['importe']) if state=='completed' and data.get('importe') else entry['importe']
+    when = as_date(data['fecha']) if state=='completed' and data.get('fecha') else as_date(entry['fecha'])
+    cursor.execute('UPDATE finance_entries SET estado=%s,importe=%s,fecha=%s WHERE id=%s AND usuario_id=%s',
+                   (state,amount,when,item_id,owner))
 
 
 def mutate(owner, action, data, item_id=None):
@@ -349,12 +372,17 @@ def mutate(owner, action, data, item_id=None):
                     raise ValueError('El movimiento debe conservar el tipo de la recurrencia confirmada.')
             category = insights.resolve_category(cursor,owner,kind,data.get('categoria_financiera_id'),
                        existing=row['categoria_financiera_id'] if row else None,legacy=data.get('categoria',''))
+            state = data.get('estado',row['estado'] if row else 'completed')
+            if state not in ('pending','completed'):
+                raise ValueError('Elige Pendiente o Pagado/Recibido.')
             values = (kind,text(data.get('concepto')),cents(data.get('importe')),as_date(data.get('fecha')),
-                      category['nombre'] if category else '',text(data.get('notas'),500,False),category['id'] if category else None)
+                      category['nombre'] if category else '',text(data.get('notas'),500,False),category['id'] if category else None,state)
             if item_id:
-                cursor.execute('UPDATE finance_entries SET tipo=%s,concepto=%s,importe=%s,fecha=%s,categoria=%s,notas=%s,categoria_financiera_id=%s WHERE id=%s AND usuario_id=%s', (*values,item_id,owner))
+                cursor.execute('UPDATE finance_entries SET tipo=%s,concepto=%s,importe=%s,fecha=%s,categoria=%s,notas=%s,categoria_financiera_id=%s,estado=%s WHERE id=%s AND usuario_id=%s', (*values,item_id,owner))
             else:
-                cursor.execute('INSERT INTO finance_entries (tipo,concepto,importe,fecha,categoria,notas,categoria_financiera_id,usuario_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)', (*values,owner))
+                cursor.execute('INSERT INTO finance_entries (tipo,concepto,importe,fecha,categoria,notas,categoria_financiera_id,estado,usuario_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)', (*values,owner))
+        elif action == 'set_status':
+            change_entry_status(cursor,owner,item_id,data.get('estado'),data)
         elif action == 'delete_entry':
             owned(cursor, 'finance_entries', owner, item_id)
             cursor.execute('UPDATE finance_dues SET movimiento_id=NULL WHERE movimiento_id=%s', (item_id,))
@@ -391,7 +419,9 @@ def mutate(owner, action, data, item_id=None):
             due = cursor.fetchone()
             if not due:
                 raise ValueError('No se ha encontrado el vencimiento en tu cuenta.')
-            if not due['movimiento_id']:
+            if due['movimiento_id']:
+                change_entry_status(cursor,owner,due['movimiento_id'],'completed',dict(data,fecha=data.get('fecha') or today().isoformat()))
+            else:
                 category = insights.resolve_category(cursor,owner,due['tipo'],due['categoria_financiera_id'],existing=due['categoria_financiera_id'])
                 amount = cents(data['importe']) if data.get('importe') else due['importe']
                 when = as_date(data['fecha']) if data.get('fecha') else today()

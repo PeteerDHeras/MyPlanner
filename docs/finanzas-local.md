@@ -16,7 +16,7 @@ Disponible en `http://127.0.0.1:5100/finanzas` después de arrancar `dev.py` e i
 - Ingresos y gastos recurrentes: semanal, cada dos semanas, mensual, trimestral o anual. Fecha final opcional, activación/pausa y avisos en el calendario.
 - Objetivos de ahorro: importe objetivo, aportaciones, retiradas, corrección directa del importe ahorrado y archivo de objetivos vacíos.
 
-Los importes se guardan en céntimos enteros. El saldo efectivo se calcula como saldo inicial + ingresos − gastos con fecha de hoy o anterior. Los movimientos futuros quedan programados: no modifican el saldo, los totales efectivos del periodo, los gráficos de gasto realizado ni los presupuestos hasta su fecha. Las aportaciones de ahorro reservan saldo; no cuentan como gastos. El disponible es el saldo efectivo menos las reservas. No se puede retirar de un objetivo más de lo reservado ni hacer una aportación superior al saldo disponible, y un ingreso futuro no financia una reserva de hoy.
+Los importes se guardan en céntimos enteros. El saldo efectivo se calcula como saldo inicial + ingresos recibidos − gastos pagados con fecha de hoy o anterior. Los pendientes nunca se hacen efectivos por llegar su fecha: requieren confirmación. Los confirmados con fecha futura quedan programados hasta ese día, sin modificar antes el saldo, los totales efectivos, el gasto realizado ni los presupuestos. Las aportaciones de ahorro reservan saldo; no cuentan como gastos. El disponible es el saldo efectivo menos las reservas. No se puede retirar de un objetivo más de lo reservado ni hacer una aportación superior al disponible, y un ingreso pendiente o futuro no financia una reserva de hoy.
 
 El corte es diario: los movimientos guardan fecha, sin hora. Se vuelve a calcular al consultar la página, sin necesitar una tarea programada que cambie los registros a medianoche. En Movimientos aparecen como «Programado» y se puede corregir su fecha o eliminarlos. La previsión del panel y de Finanzas incluye también estos movimientos manuales futuros, sin duplicarlos si proceden de una recurrencia confirmada para una fecha posterior.
 
@@ -34,8 +34,8 @@ La tarjeta «Ahorrado» enlaza a Ahorros y suma lo reservado en todos los objeti
 
 ## Pestañas y periodos
 
-- **Resumen:** situación actual, importes del periodo, gráfico, gastos por categoría y cuatro movimientos previstos como máximo. Botones rápidos de ingreso, gasto, presupuesto y objetivo. Configuración de Finanzas aparece como un desplegable al final.
-- **Movimientos:** lista del periodo y botones «Nuevo ingreso» y «Nuevo gasto», con formularios separados en ventanas y el popup de categorías.
+- **Resumen:** disponible, ahorro y saldo total; un selector de periodo compacto y plegado; gráfico y próximos movimientos en dos columnas cuando hay espacio. Gastos por categoría, tabla y ayuda quedan plegados. Solo dos acciones rápidas, nuevo ingreso/gasto; presupuesto y objetivos mantienen sus botones en sus pestañas. Configuración tiene un enlace en la cabecera.
+- **Movimientos:** lista unificada de movimientos manuales y recurrentes del periodo, con pendientes, recibidos y pagados; búsqueda y filtros de estado. Botones «Nuevo ingreso» y «Nuevo gasto», con formularios separados en ventanas y popup de categorías.
 - **Calendario:** vistas de mes, semana y día, con filtros de ingresos/gastos. Solo muestra datos financieros del usuario, sin tareas ni eventos de agenda; permite consultar el estado y acceder al movimiento o a su confirmación.
 - **Recurrentes:** ingresos/gastos programados, incluyendo suscripciones. Botones «Ingreso recurrente» y «Gasto recurrente». Próximos movimientos y vencimientos del periodo son desplegables para mantener la página compacta. El parámetro interno `pestana=suscripciones` se conserva para los enlaces anteriores.
 - **Presupuestos:** límites y gasto registrado de un mes, con su propio selector mensual.
@@ -72,6 +72,22 @@ Editar una suscripción actualiza los avisos futuros pendientes; se conserva lo 
 Estas reglas se aplican también a ingresos y otros gastos recurrentes: se conserva lo confirmado y el tipo de cada vencimiento. La edición y la pausa comprueban siempre el propietario.
 
 El calendario exclusivo de Finanzas muestra movimientos manuales y recurrentes pendientes, incluso si se desmarca «Mostrar también en la agenda principal». Al confirmar una recurrencia, su previsión se sustituye por el movimiento en la fecha e importe registrados, evitando duplicados. Usa los colores de las categorías financieras y distingue «Registrado», «Programado» y «Pendiente de confirmar». No permite arrastrar fechas ni cantidades accidentalmente; la edición se hace mediante el enlace del detalle. No añade tablas ni una migración nueva.
+
+## Evolución mensual con previsiones
+
+La evolución mensual incluye nóminas, suscripciones y demás recurrentes pendientes, además de los movimientos programados. Las barras apilan el importe registrado (sólido) y el previsto/pendiente (rayado). El detalle de cada mes y «Ver datos mensuales» separan ambos importes y muestran el balance estimado, sin modificar el saldo efectivo, los presupuestos ni el gasto realizado por categoría. Para consultar próximos meses, seleccionar Año o un rango personalizado.
+
+Las previsiones respetan la primera fecha, la frecuencia, el último vencimiento y las pausas. Un pago/cobro confirmado sustituye su previsión por el importe y fecha reales, incluso si pasa a otro mes o queda programado; eliminarlo reabre el vencimiento. Los pendientes históricos conservan su importe guardado. Se calculan también los meses sin vencimientos materializados, sin que el cálculo del gráfico cree pagos ni avisos de agenda. Esta mejora utiliza el esquema existente: no requiere otro script de TiDB; 004–008 están confirmados por el usuario.
+
+## Estados y corrección de confirmaciones
+
+Al crear o editar un movimiento se elige **Pendiente** o **Recibido/Pagado**, según sea ingreso o gasto. Las altas manuales mantienen como valor inicial Recibido/Pagado; se puede seleccionar Pendiente. Las recurrencias empiezan pendientes. El calendario muestra también estos estados.
+
+Para corregir un cobro o pago marcado por error: entrar en **Movimientos**, seleccionar **Recibidos** o **Pagados**, localizarlo con la búsqueda y pulsar **Volver a pendiente**. También existe el botón en **Recurrentes → Vencimientos** para los confirmados. Se conservan el ID, importe, fecha, notas, categoría y vínculo con la recurrencia; se retira del saldo y presupuesto efectivo y vuelve a aparecer en las previsiones. No hay que eliminarlo.
+
+**Marcar recibido/pagado** registra la confirmación con fecha de hoy. Para otro importe o fecha, utilizar Editar o Ajustar importe o fecha. Reconfirmar un recurrente reutiliza su movimiento, sin insertar otro; repetir el botón de confirmación no vuelve a sumar ni restar. Los pendientes vinculados se muestran una vez en calendario, previsión y lista unificada.
+
+SQLite conserva el tratamiento de los movimientos antiguos añadiendo `estado='completed'`; reiniciar no sobrescribe estados pendientes. En TiDB hay que ejecutar [009_estados_movimientos_finanzas_tidb.sql](../sql/009_estados_movimientos_finanzas_tidb.sql), **pendiente**, después de 008 y antes de desplegar. No se ha ejecutado remotamente desde aquí.
 
 ## Aislamiento
 
@@ -112,7 +128,7 @@ La retirada se verificó sobre una copia temporal conservando los registros ante
 
 `tests/test_finance_effective_dates.py` añade tres regresiones para movimientos de ayer, hoy y futuro, cambio de fecha efectiva, presupuestos, previsión, ahorro disponible y confirmaciones recurrentes futuras sin duplicados. El total pasa a 107 pruebas Python correctas. Se verificó en la cuenta local que el gasto existente del 23 de diciembre aparece programado sin restarse al saldo actual. Esta corrección no cambia el esquema ni requiere otra migración SQL.
 
-`tests/test_finance_calendar.py` añade siete pruebas de aislamiento del calendario, filtros, confirmaciones sin duplicados, disponibilidad en PROD y fecha de Madrid al cruzar medianoche UTC. `tests/test_production.py` comprueba el pool TiDB con TLS y sin seleccionar SQLite, y el diagnóstico de configuración sin conexión ni contraseñas en pantalla. Total actual: 116 pruebas Python correctas. Se revisó el calendario, sus filtros y el enlace a edición en escritorio y móvil; no se modificaron los movimientos del usuario.
+`tests/test_finance_calendar.py` añade siete pruebas de aislamiento del calendario, filtros, confirmaciones sin duplicados, disponibilidad en PROD y fecha de Madrid al cruzar medianoche UTC. `tests/test_production.py` comprueba el pool TiDB con TLS y sin seleccionar SQLite, y el diagnóstico de configuración sin conexión ni contraseñas en pantalla. `tests/test_finance_trend.py` añade seis casos de previsiones mensuales, frecuencias, pausas, historial y confirmación sin duplicados. `tests/test_finance_status.py` añade nueve casos de estados reversibles, presupuesto/saldo, calendario, permisos y migración sin pérdidas. Total actual: 131 pruebas Python correctas. Se revisaron resumen, confirmación y vuelta a pendiente manual/recurrente, filtros, búsqueda y creación con estado; también el diseño a 390 px. Solo se usaron datos temporales en memoria.
 
 `tests/test_finance_periods.py` aporta ocho casos de pestañas y periodos: años bisiestos, límites inclusivos, rangos inválidos, totales por año/trimestre, presupuestos mensuales independientes, aislamiento, vencimientos y conservación del contexto tras guardar. Se verificaron las cinco pestañas en navegador, junto con la vista anual, trimestre, rango personalizado y últimos 90 días; la distribución se revisó también a 390 px de ancho. La demo utilizada en esa revisión se ha retirado posteriormente a petición del usuario.
 

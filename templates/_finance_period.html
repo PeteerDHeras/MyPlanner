@@ -1,5 +1,5 @@
 {% if active_tab in ('resumen','movimientos','suscripciones') %}
-<section class="surface-card finance-period" aria-label="Periodo de consulta">
+<details class="surface-card finance-period finance-period-picker" aria-label="Periodo de consulta"><summary><strong>{{ period.label }}</strong><span>Cambiar periodo</span></summary>
   <form method="GET" id="finance-period-form">
     <input type="hidden" name="pestana" value="{{ active_tab }}">
     <input type="hidden" name="presupuesto_mes" value="{{ month }}">
@@ -15,9 +15,8 @@
     <label data-period-for="personalizado">Hasta<input name="hasta" type="date" min="1900-01-01" max="9998-12-31" value="{{ period.until }}"></label>
     <button class="account-primary" type="submit">Aplicar</button>
   </form>
-  <p>{{ period.label }}{% if period.kind != 'personalizado' %} <span>· {{ period.start.strftime('%d/%m/%Y') }} – {{ period.last_label }}</span>{% endif %}</p>
-  <small>El periodo filtra movimientos, gráficos y vencimientos. El saldo y los ahorros muestran tu situación actual.</small>
-</section>
+  <small>El periodo filtra movimientos y gráficos. El saldo muestra tu situación actual.</small>
+</details>
 {% elif active_tab == 'presupuestos' %}
 <section class="surface-card finance-period" aria-label="Mes de los presupuestos">
   <form method="GET">

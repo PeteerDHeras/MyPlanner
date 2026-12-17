@@ -1,4 +1,4 @@
-/* Local finance UI: charts, due filters and financial category management. */
+/* Finanzas: estados, filtros, gráficos y categorías. */
 (() => {
   const start = () => {
     // Los enlaces antiguos a una sección siguen abriendo su pestaña correspondiente.
@@ -15,6 +15,7 @@
       return;
     }
     if (location.hash==='#finance-settings') document.getElementById('finance-settings')?.setAttribute('open','');
+    document.querySelector('.finance-settings-link')?.addEventListener('click',() => document.getElementById('finance-settings')?.setAttribute('open',''));
     if (location.hash==='#finance-upcoming') document.querySelector('details#finance-upcoming')?.setAttribute('open','');
     if (/^#finance-entry-\d+$/.test(location.hash)) document.querySelector(`${location.hash} .finance-row-editor`)?.setAttribute('open','');
     const periodKind = document.getElementById('finance-period-kind');
@@ -32,6 +33,10 @@
     let categories = JSON.parse(data.textContent);
     let dialog;
     const refreshSelects = () => {
+      document.querySelectorAll('[data-entry-status]').forEach(select => {
+        const kind = select.closest('form').querySelector('[name="tipo"]').value;
+        select.querySelector('[value="completed"]').textContent = kind==='income' ? 'Recibido' : 'Pagado';
+      });
       document.querySelectorAll('.finance-category-select').forEach(select => {
         const selected = select.value;
         const kind = select.hasAttribute('data-entry-category') ? select.closest('form').querySelector('[name="tipo"]').value : select.dataset.kind;
@@ -93,7 +98,25 @@
 
     document.querySelectorAll('[data-trend-month]').forEach(button => button.addEventListener('click', () => {
       document.querySelectorAll('[data-trend-month]').forEach(other => other.setAttribute('aria-pressed',String(other===button)));
-      document.getElementById('finance-trend-readout').textContent = `${button.dataset.label} · Ingresos ${button.dataset.income} · Gastos ${button.dataset.expense} · Balance ${button.dataset.balance}`;
+      document.getElementById('finance-trend-readout').textContent = button.dataset.trendSummary;
+    }));
+
+    let movementFilter = 'all';
+    const filterMovements = () => {
+      const query = document.querySelector('[data-movement-search]')?.value.trim().toLocaleLowerCase() || '';
+      let count = 0;
+      document.querySelectorAll('[data-movement-state]').forEach(row => {
+        row.hidden = (movementFilter!=='all' && row.dataset.movementState!==movementFilter) || !row.textContent.toLocaleLowerCase().includes(query);
+        if (!row.hidden) count++;
+      });
+      const output = document.querySelector('[data-movement-count]');
+      if (output) output.textContent = `${count} ${count===1 ? 'movimiento' : 'movimientos'}`;
+    };
+    document.querySelector('[data-movement-search]')?.addEventListener('input',filterMovements);
+    document.querySelectorAll('[data-movement-filter]').forEach(button => button.addEventListener('click',() => {
+      movementFilter = button.dataset.movementFilter;
+      document.querySelectorAll('[data-movement-filter]').forEach(other => other.setAttribute('aria-pressed',String(other===button)));
+      filterMovements();
     }));
 
     document.querySelectorAll('[data-due-filter]').forEach(button => button.addEventListener('click', () => {

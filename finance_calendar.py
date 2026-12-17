@@ -22,7 +22,7 @@ def events(owner, start, end, kind='all'):
     current_day = today()
     try:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute('''SELECT e.id,e.tipo,e.concepto,e.importe,e.fecha,
+        cursor.execute('''SELECT e.id,e.tipo,e.concepto,e.importe,e.fecha,e.estado,
             c.nombre AS categoria,c.color FROM finance_entries e
             LEFT JOIN finance_categories c ON c.id=e.categoria_financiera_id AND c.usuario_id=e.usuario_id AND c.tipo=e.tipo
             WHERE e.usuario_id=%s AND e.fecha >= %s AND e.fecha < %s ORDER BY e.fecha,e.id''',(owner,start,end))
@@ -44,7 +44,7 @@ def events(owner, start, end, kind='all'):
             if not re.fullmatch(r'#[0-9a-fA-F]{6}',color):
                 color = '#64748b'
             when = as_date(row['fecha'])
-            state = 'Pendiente de confirmar' if source=='due' else 'Programado' if when>current_day else 'Registrado'
+            state = 'Pendiente' if source=='due' or row['estado']=='pending' else 'Programado' if when>current_day else 'Recibido' if row['tipo']=='income' else 'Pagado'
             result.append(dict(id=f'{source}_{row["id"]}',title=f'{"+" if row["tipo"]=="income" else "−"}{store.euro(row["importe"])} · {row["concepto"]}',
                 start=when.isoformat(),allDay=True,backgroundColor=color,borderColor=color,textColor=text_color(color),
                 extendedProps=dict(source=source,itemId=row['id'],tipo=row['tipo'],concepto=row['concepto'],

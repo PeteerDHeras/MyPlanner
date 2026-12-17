@@ -1,4 +1,4 @@
-"""Comprobaciones de estructura para 004–008. Solo consultas de metadatos."""
+"""Comprobaciones de estructura para 004–009. Solo consultas de metadatos."""
 SCHEMA = {
  '004':{'usuario':('avatar_google_url','avatar_image','avatar_version'),
         'categorias_evento':('id','usuario_id','nombre','color','es_default'),'eventos':('categoria_id','todo_el_dia')},
@@ -14,7 +14,8 @@ SCHEMA = {
         'finance_budgets':('id','usuario_id','categoria_financiera_id','mes','limite'),
         'finance_profiles':('categorias_migradas','configurada'),
         **{table:('categoria_financiera_id',) for table in ('finance_entries','finance_subscriptions','finance_dues')}},
- '008':{'finance_profiles':('ingreso_categoria_id',),'finance_subscriptions':('tipo',),'finance_dues':('tipo',)}
+ '008':{'finance_profiles':('ingreso_categoria_id',),'finance_subscriptions':('tipo',),'finance_dues':('tipo',)},
+ '009':{'finance_entries':('estado',)}
 }
 INDEXES = [('004','eventos','ix_evento_categoria'),('005','eventos','uq_evento_serie_fecha'),
  ('006','finance_entries','ix_finance_entries_owner_date'),('006','finance_subscriptions','ix_finance_subscription_usuario'),
